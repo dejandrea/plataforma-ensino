@@ -6,7 +6,7 @@ import react from '@vitejs/plugin-react';
 import { createLearningTestDb, fixtureUsers, id, learningMigration, readSql } from './learning-test-db.mjs';
 
 
-export async function createLearningBrowser(t, {teacher = false,officialXp = false,improvements = false,video = false,pedagogy = false,curriculum = false,flashcards = false,presentations=false,lessonPackages=false,curriculumMatrix=false} = {}) {
+export async function createLearningBrowser(t, {teacher = false,officialXp = false,improvements = false,video = false,pedagogy = false,curriculum = false,flashcards = false,presentations=false,lessonPackages=false,curriculumMatrix=false,pedagogicalMeetings=false} = {}) {
   const database = improvements||pedagogy||curriculum||flashcards ? await (await import('./improvements-db.mjs')).createImprovementsDb() : await createLearningTestDb({b1:true});
   const { db,query,login } = database;
   t.after(() => db.close());
@@ -27,6 +27,7 @@ export async function createLearningBrowser(t, {teacher = false,officialXp = fal
   let lessonPipeline;
   if(lessonPackages){await (await import('./lesson-package-db.mjs')).prepareLessonPackages(database);lessonPipeline=(await import('./lesson-package-runtime.mjs')).lessonPackagePipeline(database,presentationPipeline);}
   if(curriculumMatrix) await (await import('./curriculum-matrix-db.mjs')).prepareCurriculumMatrix(database);
+  if(pedagogicalMeetings) await db.exec(readSql(learningMigration('_pedagogical_meetings.sql')));
   let loseQuizResponse = false;
   let identity = 'student';
   const rpcArguments = {
@@ -53,6 +54,14 @@ export async function createLearningBrowser(t, {teacher = false,officialXp = fal
     pedagogy_activity_attempts:['p_student_id','p_activity_id','p_page','p_page_size'],
     pedagogy_projects:['p_search','p_course_id','p_teacher_id','p_status','p_page','p_page_size','p_student_id'],pedagogy_project_detail:['p_submission_id'],
     publish_curriculum_lesson:['p_lesson_id'],
+    export_pedagogical_meetings:['p_course'],
+    preview_pedagogical_meetings:['p_mode','p_document'],
+    confirm_pedagogical_meetings:['p_mode','p_document','p_token','p_confirmed'],
+    get_pedagogical_session:['p_session'],
+    get_pedagogical_booking_options:['p_student'],
+    set_pedagogical_session_link:['p_session','p_meeting'],
+    record_pedagogical_session:['p_session','p_record'],
+    get_my_pedagogical_journeys:[],
     export_curriculum_matrix:['p_course'],
     preview_curriculum_matrix:['p_mode','p_course','p_document'],
     confirm_curriculum_matrix:['p_mode','p_course','p_document','p_token','p_confirmed'],
@@ -101,7 +110,7 @@ export async function createLearningBrowser(t, {teacher = false,officialXp = fal
       let body = ''; for await (const chunk of req) body+=chunk;
       const params = JSON.parse(body);
       requests.push({ name,params });
-      const args = rpcArguments[name].map(key => ['p_answers','p_document','p_evaluation','p_additional_links'].includes(key) ? JSON.stringify(params[key]) : params[key]);
+      const args = rpcArguments[name].map(key => ['p_answers','p_document','p_evaluation','p_additional_links','p_record'].includes(key) ? JSON.stringify(params[key]) : params[key]);
       const value = await db.transaction(async tx => {
         await tx.exec('set local role authenticated');
         await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[fixtureUsers[identity]]);

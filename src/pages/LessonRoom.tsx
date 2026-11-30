@@ -1,3 +1,4 @@
+import {PedagogicalSession} from "../components/learning/PedagogicalSession";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
@@ -283,6 +284,9 @@ export const LessonRoom = () => {
             </div>
           </div>
         </header>
+
+        {lesson.student_id && <PedagogicalSession key={lesson.id} sessionId={lesson.id} staff={isTeacherView}
+          canRecord={lesson.status !== "cancelled" && Date.parse(lesson.starts_at) <= now} />}
 
         {isTeacherView && lesson.session_track === "course" && lesson.student_id && (
           <TeacherLearningPanel scheduledLessonId={lesson.id} meetingStatus={lesson.status} />

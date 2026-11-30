@@ -1,3 +1,4 @@
+import {PedagogicalJourney} from "../components/learning/PedagogicalJourney";
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
@@ -231,6 +232,7 @@ export const Dashboard = () => {
 
         <StudentAchievements />
         <StudentBillingSummary />
+        <PedagogicalJourney />
 
         <section className="mt-8 grid gap-4 md:grid-cols-3">
           <SummaryCard label="Modulos ativos" value={modules.length} />

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {Link,useSearchParams} from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
+import {PedagogicalMeetings} from "./PedagogicalMeetings";
 import {CurriculumMatrix} from "./CurriculumMatrix";
 
 
@@ -305,6 +306,7 @@ export const TabContent = () => {
         if (selectedModuleId) void fetchSubmodules(selectedModuleId);
         if (selectedSubmoduleId) void fetchLessons(selectedSubmoduleId);
       }}/>
+      {selectedCourseId && <PedagogicalMeetings key={selectedCourseId} courseId={selectedCourseId} />}
       <p aria-label="Seleção atual" className="text-sm text-brand-ice">{[courses.find(c=>c.id===selectedCourseId)?.title,modules.find(m=>m.id===selectedModuleId)?.title,submodules.find(s=>s.id===selectedSubmoduleId)?.title].filter(Boolean).join(' / ')||'Selecione um curso para começar.'}</p>
       <div className="relative flex flex-wrap items-center gap-4 rounded-3xl bg-surface p-6 ring-1 ring-white/10 backdrop-blur-sm">
         <div className="min-w-[250px] flex-1">
