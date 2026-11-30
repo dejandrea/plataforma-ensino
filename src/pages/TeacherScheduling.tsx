@@ -1750,7 +1750,7 @@ export const TeacherScheduling = () => {
           onClick={() => setSelectedSlotForReservation(null)}
         >
           <div
-            className="w-full max-w-2xl rounded-[2rem] bg-surface-elevated p-6 shadow-soft ring-1 ring-white/10 md:p-8"
+            className="max-h-[calc(100dvh-4rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-[2rem] bg-surface-elevated p-6 shadow-soft ring-1 ring-white/10 md:p-8"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex flex-col gap-4 border-b border-white/10 pb-5 md:flex-row md:items-start md:justify-between">
