@@ -6,7 +6,7 @@ import {
   ensureFreshGoogleAccessToken,
   extractMeetLink,
 } from "../_shared/google-calendar.ts";
-import { getAuthenticatedProfile } from "../_shared/supabase.ts";
+import { createUserClient, getAuthenticatedProfile } from "../_shared/supabase.ts";
 import { assertStudentCanBook } from "../_shared/billing.ts";
 import {planRecurrence} from '../_shared/recurrence.ts';
 
@@ -107,7 +107,12 @@ serve(async (req) => {
       // Consumption happens on completion, without reserving credits here.
       ? Number(body.recurrenceCount || 1)
       : 1;
-    if (mode === "scheduled" && body.studentId) await assertStudentCanBook(adminClient, body.studentId);
+    // The write uses the administrator's session so the billing trigger can verify the actor.
+    const asManagement = mode === "scheduled" && profile.role === "admin";
+    const bookingClient = asManagement ? createUserClient(req) : adminClient;
+    if (mode === "scheduled" && body.studentId) {
+      await assertStudentCanBook(bookingClient, body.studentId, asManagement);
+    }
     const preferredMeet = mode === 'scheduled' && body.studentId ? await studentMeetPreference(adminClient, user.id, body.studentId) : null;
     const selectedMeet = chooseNewLessonMeet(null, body.meetLink, preferredMeet, body.useDefaultMeet !== false);
     const recurrenceGroupId = recurrenceCount > 1 ? crypto.randomUUID() : null;
@@ -228,7 +233,7 @@ serve(async (req) => {
       });
     }
 
-    const { data: insertedLessons, error: insertError } = await adminClient
+    const { data: insertedLessons, error: insertError } = await bookingClient
       .from("scheduled_lessons")
       .insert(records)
       .select("*");
