@@ -11,6 +11,48 @@ create table private.pedagogical_meetings (
 alter table private.pedagogical_meetings enable row level security;
 revoke all on private.pedagogical_meetings from public, anon, authenticated;
 
+-- An enrollment receives the first published synchronous catalog available to it.
+-- Preserve the baseline independently of later catalog edits and enrollment deletion.
+create table private.pedagogical_enrollment_catalogs (
+  student_id uuid not null,
+  course_id uuid not null,
+  enrolled_at timestamptz not null,
+  meetings jsonb not null,
+  primary key (student_id, course_id, enrolled_at)
+);
+alter table private.pedagogical_enrollment_catalogs enable row level security;
+revoke all on private.pedagogical_enrollment_catalogs from public, anon, authenticated;
+
+create function private.pedagogical_catalog(p_course uuid) returns jsonb
+language sql stable set search_path = '' as $$
+  select jsonb_agg(jsonb_build_object('id', id, 'title', document->'title',
+    'kind', document->'kind', 'required', document->'required',
+    'orderIndex', document->'orderIndex', 'durationMinutes', document->'durationMinutes')
+    order by (document->>'orderIndex')::integer, code)
+  from private.pedagogical_meetings
+  where course_id = p_course and document->'available' = 'true'::jsonb;
+$$;
+revoke all on function private.pedagogical_catalog(uuid) from public, anon, authenticated;
+
+create function private.capture_pedagogical_enrollment_catalog() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  catalog jsonb;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('pedagogical-meetings:' || new.course_id::text, 0));
+  catalog := private.pedagogical_catalog(new.course_id);
+  if catalog is not null then
+    insert into private.pedagogical_enrollment_catalogs(student_id, course_id, enrolled_at, meetings)
+    values (new.student_id, new.course_id, new.created_at, catalog)
+    on conflict do nothing;
+  end if;
+  return null;
+end
+$$;
+revoke all on function private.capture_pedagogical_enrollment_catalog() from public, anon, authenticated;
+create trigger capture_pedagogical_enrollment_catalog after insert on public.student_courses
+for each row execute function private.capture_pedagogical_enrollment_catalog();
+
 create function private.pedagogical_meeting_schema() returns jsonb
 language sql immutable set search_path = '' as $$
   select $schema${"$schema":"http://json-schema.org/draft-07/schema#","title":"Encontros pedagógicos Bitaria v1","type":"object","additionalProperties":false,"required":["schemaVersion","courseId","meetings"],"properties":{"schemaVersion":{"const":1},"courseId":{"type":"string","maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"meetings":{"type":"array","maxItems":500,"uniqueItems":true,"items":{"type":"object","additionalProperties":false,"required":["code"],"properties":{"id":{"type":"string","maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"code":{"type":"string","maxLength":64,"pattern":"^[a-z0-9][a-z0-9._-]*$"},"title":{"type":"string","maxLength":300,"pattern":"\\S"},"description":{"oneOf":[{"type":"string","maxLength":20000},{"type":"null"}]},"moduleId":{"oneOf":[{"type":"string","maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},{"type":"null"}]},"submoduleId":{"oneOf":[{"type":"string","maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},{"type":"null"}]},"orderIndex":{"type":"integer","minimum":1,"maximum":1000000},"durationMinutes":{"type":"integer","minimum":1,"maximum":1440},"objectives":{"type":"array","maxItems":100,"uniqueItems":true,"items":{"type":"string","maxLength":2000,"pattern":"\\S"}},"competencies":{"type":"array","maxItems":100,"uniqueItems":true,"items":{"type":"string","maxLength":2000,"pattern":"\\S"}},"lessonIds":{"type":"array","maxItems":100,"uniqueItems":true,"items":{"type":"string","maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"prerequisites":{"type":"array","maxItems":100,"uniqueItems":true,"items":{"type":"string","maxLength":2000,"pattern":"\\S"}},"mission":{"oneOf":[{"type":"string","maxLength":20000},{"type":"null"}]},"completionCriteria":{"type":"array","maxItems":100,"uniqueItems":true,"items":{"type":"string","maxLength":2000,"pattern":"\\S"}},"kind":{"enum":["progression","consolidation","expansion"]},"required":{"type":"boolean"},"available":{"type":"boolean"},"studentMaterials":{"type":"array","maxItems":100,"uniqueItems":true,"items":{"type":"object","additionalProperties":false,"required":["title","url","kind"],"properties":{"title":{"type":"string","maxLength":300,"pattern":"\\S"},"url":{"type":"string","maxLength":2048,"pattern":"^https://[A-Za-z0-9.-]+(:443)?([/?#][^\\s]*)?$"},"kind":{"enum":["starter-code","final-code","support","exercise","mission","presentation","other"]}}}},"teacherMaterials":{"type":"array","maxItems":100,"uniqueItems":true,"items":{"type":"object","additionalProperties":false,"required":["title","url","kind"],"properties":{"title":{"type":"string","maxLength":300,"pattern":"\\S"},"url":{"type":"string","maxLength":2048,"pattern":"^https://[A-Za-z0-9.-]+(:443)?([/?#][^\\s]*)?$"},"kind":{"enum":["starter-code","final-code","support","exercise","mission","presentation","other"]}}}},"raeUrl":{"oneOf":[{"type":"string","maxLength":2048,"pattern":"^https://[A-Za-z0-9.-]+(:443)?([/?#][^\\s]*)?$"},{"type":"null"}]},"planUrl":{"oneOf":[{"type":"string","maxLength":2048,"pattern":"^https://[A-Za-z0-9.-]+(:443)?([/?#][^\\s]*)?$"},{"type":"null"}]},"planVersion":{"type":"string","maxLength":300,"pattern":"\\S"},"planSnapshot":{"oneOf":[{"type":"string","maxLength":50000,"pattern":"\\S"},{"type":"null"}]}}}}}}$schema$::jsonb
@@ -114,6 +156,7 @@ declare
   course uuid;
   meeting_id uuid;
   applied jsonb := '[]';
+  catalog jsonb;
 begin
   perform private.web_presentation_admin();
   if p_confirmed is distinct from true then
@@ -125,7 +168,7 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('pedagogical-meetings:' || course::text, 0));
   report := private.plan_pedagogical_meetings(p_mode, p_document);
   if p_token is distinct from report->>'token' then
-    raise exception 'A prévia mudou. Revise o arquivo novamente.' using errcode = '40001';
+    raise exception 'A prévia mudou. Revise o arquivo novamente.' using errcode = 'PT409';
   end if;
   if exists (select 1 from jsonb_array_elements(report->'rows') as r where r->>'action' = 'conflict') then
     raise exception 'Resolva os conflitos exibidos na prévia.' using errcode = '22023';
@@ -141,6 +184,13 @@ begin
     end if;
     applied := applied || jsonb_build_array(item || jsonb_build_object('id', meeting_id));
   end loop;
+  catalog := private.pedagogical_catalog(course);
+  if catalog is not null then
+    insert into private.pedagogical_enrollment_catalogs(student_id, course_id, enrolled_at, meetings)
+    select sc.student_id, sc.course_id, sc.created_at, catalog
+    from public.student_courses sc where sc.course_id = course
+    on conflict do nothing;
+  end if;
   return jsonb_build_object('rows', applied);
 end
 $$;
@@ -165,6 +215,8 @@ create table private.pedagogical_sessions (
   archived_status text,
   archived_teacher_id uuid
 );
+create index pedagogical_sessions_student_realized on private.pedagogical_sessions(student_id, realized_starts_at) where realization is not null;
+create index pedagogical_sessions_meeting on private.pedagogical_sessions(meeting_id);
 create index pedagogical_sessions_enrollment on private.pedagogical_sessions(student_id, course_id, enrolled_at);
 create table private.pedagogical_session_audit (
   id bigint generated always as identity primary key,
@@ -302,6 +354,23 @@ begin
     or (p_record->>'status' = 'not_held' and (minutes <> 0 or p_record->'completed' = 'true'::jsonb)) then
     raise exception 'Confira presença, realização, duração e conclusão.';
   end if;
+  if p_record->>'status' = 'held' then
+    -- Serialize credits for this student across teachers, courses and concurrent requests.
+    perform pg_advisory_xact_lock(hashtextextended('pedagogical-credit:' || session.student_id::text, 0));
+    if exists (
+      select 1 from private.pedagogical_sessions ps
+      left join public.scheduled_lessons booked on booked.id = ps.session_id and booked.student_id = ps.student_id
+      where ps.student_id = session.student_id and ps.session_id <> p_session
+        and ps.realization->>'status' = 'held'
+        and coalesce(booked.status, ps.archived_status) in ('scheduled', 'completed')
+        and tstzrange(ps.realized_starts_at,
+          ps.realized_starts_at + make_interval(mins => (ps.realization->>'minutes')::int), '[)') &&
+          tstzrange(coalesce(existing.realized_starts_at, session.starts_at),
+            coalesce(existing.realized_starts_at, session.starts_at) + make_interval(mins => minutes), '[)')
+    ) then
+      raise exception 'Os minutos informados sobrepõem outra realização registrada para o aluno.' using errcode = 'PT409';
+    end if;
+  end if;
   update private.pedagogical_sessions ps
   set realization = p_record, realized_starts_at = coalesce(ps.realized_starts_at, session.starts_at),
     plan_snapshot = coalesce(ps.plan_snapshot,
@@ -427,25 +496,27 @@ with lessons as (
   from public.modules m join public.submodules sm on sm.module_id = m.id and sm.is_active
   join public.lessons l on l.submodule_id = sm.id
   left join public.student_progress sp on sp.student_id = p_student and sp.lesson_id = l.id
+    and sp.completed_at >= p_enrolled_at
   left join private.pedagogical_async_minutes a on a.student_id = p_student and a.course_id = p_course
     and a.enrolled_at = p_enrolled_at and a.lesson_id = l.id
   where m.course_id = p_course and m.is_active and private.curriculum_lesson_in_version(p_student, l.id)
 ), sessions as (
   select ps.session_id id, coalesce(ps.realized_starts_at, s.starts_at) starts_at,
     coalesce(s.status, ps.archived_status) status, ps.meeting_id, ps.realization, plan.document, s.id is not null room,
+    coalesce(s.teacher_id, ps.archived_teacher_id) teacher_id,
     coalesce(coalesce(s.status, ps.archived_status) in ('scheduled','completed') and ps.realization->>'status' = 'held', false) held
   from private.pedagogical_sessions ps left join public.scheduled_lessons s on s.id = ps.session_id and s.student_id = ps.student_id
   join private.pedagogical_meetings pm on pm.id = ps.meeting_id
   cross join lateral (select coalesce(ps.plan_snapshot, pm.document) as document) plan
   where ps.student_id = p_student and ps.course_id = p_course and ps.enrolled_at = p_enrolled_at
-    and (p_teacher is null or coalesce(s.teacher_id, ps.archived_teacher_id) = p_teacher)
 ), requirements as (
-  select pm.id, pm.document, exists (
-    select 1 from sessions s where s.meeting_id = pm.id and s.held
-      and s.document->>'kind' = pm.document->>'kind' and s.realization->'completed' = 'true'
+  select (m.document->>'id')::uuid id, m.document, exists (
+    select 1 from sessions s where s.meeting_id = (m.document->>'id')::uuid and s.held
+      and s.realization->'completed' = 'true'
   ) completed
-  from private.pedagogical_meetings pm where pm.course_id = p_course
-    and pm.document->'available' = 'true'
+  from private.pedagogical_enrollment_catalogs snapshot
+  cross join lateral jsonb_array_elements(snapshot.meetings) m(document)
+  where snapshot.student_id = p_student and snapshot.course_id = p_course and snapshot.enrolled_at = p_enrolled_at
 ), base as (
   select * from requirements where document->>'kind' = 'progression'
 ), totals as (
@@ -480,12 +551,13 @@ select jsonb_build_object(
     when b.completed then 'completed'
     when exists(select 1 from sessions s where s.meeting_id = b.id and s.held) then 'held'
     when exists(select 1 from sessions s where s.meeting_id = b.id and s.status = 'scheduled'
-      and s.starts_at >= now()) then 'scheduled'
+      and s.realization is null and s.starts_at >= now()) then 'scheduled'
     else 'unscheduled' end) order by (b.document->>'orderIndex')::int, b.id) from base b), '[]'::jsonb),
   'history', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'startsAt', starts_at, 'held', held, 'room', room,
     'title', document->'title', 'kind', document->'kind', 'minutes', realization->'minutes',
     'feedback', realization->'feedback') order by starts_at desc)
-    from sessions where held or (status = 'scheduled' and starts_at >= now() and realization is null)), '[]'::jsonb)
+    from sessions where (p_teacher is null or teacher_id = p_teacher)
+      and (held or (status = 'scheduled' and starts_at >= now() and realization is null))), '[]'::jsonb)
 ) from async cross join totals;
 $$;
 revoke all on function private.pedagogical_course_summary(uuid,uuid,timestamptz,uuid) from public, anon, authenticated;

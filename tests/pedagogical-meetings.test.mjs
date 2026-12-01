@@ -60,11 +60,11 @@ test('planning, protected links and idempotent realization', async t => {
   await assert.rejects(d.query('select * from private.pedagogical_sessions'), /permission denied/);
   await d.login('admin', 'postgres');
 
-  const addSession = async (key, courseMeeting = meeting) => {
+  const addSession = async (key, courseMeeting = meeting, hoursAgo = key - 900) => {
     const sessionId = id(key);
     await d.query(`insert into scheduled_lessons(id, teacher_id, student_id, session_track, status, starts_at, meet_link)
-      values($1,$2,$3,'course','scheduled',now()-interval '2 hours','https://meet.google.com/abc-defg-hij')`,
-    [sessionId, fixtureUsers.teacher, user]);
+      values($1,$2,$3,'course','scheduled',now()-make_interval(hours => $4),'https://meet.google.com/abc-defg-hij')`,
+    [sessionId, fixtureUsers.teacher, user, hoursAgo]);
     if (courseMeeting) await call('set_pedagogical_session_link', [sessionId, courseMeeting], 'teacher');
     return sessionId;
   };
@@ -142,4 +142,54 @@ test('planning, protected links and idempotent realization', async t => {
   journey = byCourse(await journeys(), logic);
   assert.equal(journey.asynchronous, 10);
   assert.equal(journey.recognized, 10);
+
+  const overlapping = await addSession(975, meeting, 2);
+  await assert.rejects(saveRecord(overlapping, {...record, minutes: 5}), /sobrepõem outra realização/);
+  const originalPlan = (await call('get_pedagogical_session', [session], 'teacher')).link.meeting;
+  const changedCatalog = {...document, meetings: [
+    {...document.meetings[0], id: meeting, planVersion:'2', planSnapshot:'Revisão após a aula',
+      required:false, available:false, kind:'expansion', durationMinutes:180},
+    {...document.meetings[0], code:'logica-nova', title:'Encontro incluído depois da matrícula', orderIndex:2, durationMinutes:45},
+  ]};
+  await apply(changedCatalog, (await preview(changedCatalog)).token);
+  journey = byCourse(await journeys(), course);
+  assert.equal(journey.baseMeetings, 1);
+  assert.equal(journey.baseCompleted, 1);
+  assert.equal(journey.requiredMeetings, 1);
+  assert.equal(journey.requiredCompleted, 1);
+  assert.equal(journey.planned, 150);
+  assert.equal(journey.synchronous, 110);
+  assert.equal(journey.complementary, 25);
+  assert.deepEqual((await call('get_pedagogical_session', [session], 'teacher')).link.meeting, originalPlan);
+
+  await d.query('delete from teacher_student_relations where teacher_id=$1 and student_id=$2', [fixtureUsers.teacher,user]);
+  await d.query('insert into teacher_student_relations values($1,$2)', [fixtureUsers.stranger,user]);
+  for (const who of ['teacher','stranger'])
+    await assert.rejects(call('get_pedagogical_session', [session], who), /indisponível/);
+  assert.equal(byCourse(await journeys(), course).synchronous, 110);
+  const currentSession = id(976);
+  await d.query(`insert into scheduled_lessons(id,teacher_id,student_id,session_track,status,starts_at)
+    values($1,$2,$3,'course','scheduled',now()+interval '1 day')`, [currentSession,fixtureUsers.stranger,user]);
+  const newMeeting = (await call('export_pedagogical_meetings', [course])).meetings.find(item => item.code === 'logica-nova');
+  await call('set_pedagogical_session_link', [currentSession,newMeeting.id], 'stranger');
+  const staffProgress = (await call('get_pedagogical_session', [currentSession], 'stranger')).link.courseProgress;
+  assert.equal(staffProgress.baseCompleted, 1);
+  assert.deepEqual(staffProgress.history.map(item=>item.id), [currentSession]);
+
+  await d.query('delete from student_courses where student_id=$1 and course_id=$2', [user,logic]);
+  await d.query("insert into student_courses(student_id,course_id,created_at) values($1,$2,now()+interval '1 second')", [user,logic]);
+  journey = byCourse(await journeys(), logic);
+  assert.equal(journey.lessonsCompleted, 0);
+  assert.equal(journey.lessonsWithoutSnapshot, 0);
+  assert.equal(journey.asynchronous, 0);
+  assert.equal(journey.lessons, 32);
+
+  await d.query('delete from student_courses where student_id=$1 and course_id=$2', [user,course]);
+  await d.query("insert into student_courses(student_id,course_id,created_at) values($1,$2,now()+interval '1 second')", [user,course]);
+  journey = byCourse(await journeys(), course);
+  assert.equal(journey.baseMeetings, 1);
+  assert.equal(journey.baseCompleted, 0);
+  assert.equal(journey.sequence[0].title, newMeeting.title);
+  assert.equal(journey.synchronous, 0);
+  assert.equal(journey.planned, 135);
 });
