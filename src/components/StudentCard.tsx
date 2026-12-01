@@ -1,0 +1,88 @@
+import { Link } from "react-router-dom";
+import { ProfileAvatar } from "./ProfileAvatar";
+
+export const StudentCard = ({
+  student,
+  onUnlink,
+}: {
+  student: any;
+  onUnlink: (id: string) => void;
+}) => {
+  const evaluationsCount = student.module_evaluations?.length || 0;
+
+  return (
+    <div className="group relative overflow-hidden rounded-3xl bg-surface p-6 shadow-soft ring-1 ring-white/10 backdrop-blur transition hover:bg-white/7">
+      <div className="pointer-events-none absolute -right-24 -top-24 h-56 w-56 rounded-full bg-brand-pink/15 blur-3xl opacity-0 transition group-hover:opacity-100" />
+
+      <button
+        onClick={() => onUnlink(student.id)}
+        className="absolute right-4 top-4 inline-flex items-center gap-1 rounded-xl px-2 py-1 text-xs font-semibold text-white/45 transition hover:bg-surface-elevated hover:text-rose-300"
+        title="Desvincular aluno"
+        type="button"
+      >
+        <span className="opacity-0 transition group-hover:opacity-100">Remover</span>
+        <span className="text-base leading-none">X</span>
+      </button>
+
+      <div className="mb-6 flex items-center gap-4">
+        <ProfileAvatar
+          fullName={student.full_name}
+          avatarMode={student.avatar_mode}
+          avatarUrl={student.avatar_url}
+          avatarPreset={student.avatar_preset}
+          size="lg"
+        />
+
+        <div className="min-w-0 pr-10">
+          <h3 className="truncate text-base font-bold text-white" title={student.full_name}>
+            {student.full_name}
+          </h3>
+
+          <p className="mt-1 flex items-center gap-2 text-xs text-white/60">
+            <span className="h-2 w-2 rounded-full bg-emerald-400/90 ring-2 ring-emerald-400/20" />
+            Aluno individual
+          </p>
+        </div>
+      </div>
+
+      <div className="mb-6 flex items-center justify-between rounded-2xl bg-surface p-4 ring-1 ring-white/10">
+        <div className="flex flex-col">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-brand-lavender/90">
+            Jornada
+          </span>
+          <span className="mt-0.5 text-sm font-semibold text-white/90">
+            Modulos concluidos
+          </span>
+        </div>
+
+        <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-r from-brand-magenta to-brand-pink text-sm font-extrabold text-white shadow-soft ring-1 ring-white/10">
+          {evaluationsCount}
+        </span>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Link
+          to={`/admin/avaliar?studentId=${student.id}`}
+          state={{ from: "/dashboard-professor" }}
+          className="btn-primary"
+        >
+          Avaliar
+        </Link>
+
+        <Link
+          to={`/agendamentos?studentId=${student.id}`}
+          className="btn-secondary"
+        >
+          Aulas
+        </Link>
+
+        <Link
+          to={`/historico/${student.id}`}
+          className="btn-secondary sm:col-span-2"
+        >
+          Histórico completo
+        </Link>
+      </div>
+    </div>
+  );
+};
