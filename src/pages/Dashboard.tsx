@@ -112,14 +112,8 @@ export const Dashboard = () => {
           const filteredSubmodules = (submoduleData || []).filter((submodule) =>
             activeModuleIds.includes(submodule.module_id),
           );
-          const activeSubmoduleIds = filteredSubmodules.map((submodule) => submodule.id);
-
-          const { data: lessonData, error: lessonError } = activeSubmoduleIds.length
-            ? await supabase
-                .from("lessons")
-                .select("*")
-                .in("submodule_id", activeSubmoduleIds)
-                .order("order_index", { ascending: true })
+          const { data: lessonData, error: lessonError } = filteredSubmodules.length
+            ? await supabase.rpc("my_individual_roadmap")
             : { data: [], error: null };
 
           if (lessonError) {
@@ -128,7 +122,7 @@ export const Dashboard = () => {
           } else {
             const lessonsBySubmodule = new Map<string, any[]>();
 
-            (lessonData || []).forEach((lesson) => {
+            (lessonData || []).forEach((lesson: {submodule_id: string; id: string}) => {
               if (!lesson.submodule_id) return;
 
               const currentList = lessonsBySubmodule.get(lesson.submodule_id) || [];
@@ -150,7 +144,7 @@ export const Dashboard = () => {
             const hydratedModules = (moduleData || []).filter((module) => moduleStatus.has(module.id)).map((module) => ({
               ...module,
               ...moduleStatus.get(module.id),
-              is_locked: !moduleStatus.get(module.id)?.is_unlocked,
+              is_locked: !(submodulesByModule.get(module.id) || []).some(submodule => submodule.lessons.some((lesson: any) => lesson.access === "allowed")),
               submodules: submodulesByModule.get(module.id) || [],
             }));
 
@@ -239,7 +233,7 @@ export const Dashboard = () => {
           <SummaryCard
             label="Submodulos liberados"
             value={modules.reduce(
-              (sum, module) => sum + (module.is_locked ? 0 : module.submodules?.length || 0),
+              (sum, module) => sum + (module.submodules?.filter((unit: any) => unit.lessons.some((lesson: any) => lesson.access === "allowed")).length || 0),
               0,
             )}
           />
@@ -247,6 +241,10 @@ export const Dashboard = () => {
         </section>
 
         <section className="mt-8 space-y-6">
+          {modules.some(module => module.submodules?.some((unit: any) =>
+            unit.lessons.some((lesson: any) => lesson.access === "waiting" || lesson.access === "sequence"))) && (
+            <p className="text-sm text-white/80">As etapas com cadeado ainda aguardam liberação.</p>
+          )}
           {modules.length === 0 ? (
             <div className="rounded-3xl bg-surface p-10 text-center ring-1 ring-white/10">
               <p className="text-xs font-black uppercase tracking-[0.2em] text-white/35">
@@ -266,13 +264,17 @@ export const Dashboard = () => {
               const moduleProgress = module.total_lessons
                 ? Math.round((completedModuleLessons / module.total_lessons) * 100)
                 : 0;
+              const moduleLessons = moduleSubmodules.flatMap((unit: {lessons: {access: string; publication_status: string}[]}) => unit.lessons);
+              const published = moduleLessons.filter((lesson: {publication_status: string}) => lesson.publication_status === "published").length;
+              const released = moduleLessons.filter((lesson: {access: string}) => lesson.access === "allowed").length;
 
               return (
-                <section
+                <details
                   key={module.id}
+                  open={!module.is_locked}
                   className="rounded-3xl bg-surface p-6 ring-1 ring-white/10 backdrop-blur"
                 >
-                  <div className="flex flex-col gap-4 border-b border-white/10 pb-5 md:flex-row md:items-center md:justify-between">
+                  <summary className="flex cursor-pointer flex-col gap-4 border-b border-white/10 pb-5 md:flex-row md:items-center md:justify-between">
                     <div>
                       <p className="text-xs font-black uppercase tracking-[0.2em] text-brand-lavender">
                         {module.is_completed ? "Modulo concluido" : module.is_locked ? "Modulo bloqueado" : "Modulo liberado"}
@@ -286,8 +288,7 @@ export const Dashboard = () => {
                       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
                         <div className="flex shrink-0 items-center justify-between gap-3 lg:min-w-[240px]">
                           <span className="text-sm font-semibold text-white/70">
-                            {module.total_lessons} aulas em {moduleSubmodules.length}{" "}
-                            submodulos
+                            {published} disponíveis · {released} liberadas · {completedModuleLessons} concluídas
                           </span>
                           <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-black uppercase tracking-[0.18em] text-brand-ice ring-1 ring-white/10">
                             {moduleProgress}%
@@ -308,12 +309,10 @@ export const Dashboard = () => {
                         </div>
                       </div>
                     </div>
-                  </div>
+                  </summary>
 
                   <div className="mt-6 space-y-5">
-                    {module.is_locked ? (
-                      <p className="rounded-3xl bg-surface p-6 text-sm text-white/60">Conclua todas as aulas do modulo anterior para liberar esta etapa.</p>
-                    ) : moduleSubmodules.length === 0 ? (
+                    {moduleSubmodules.length === 0 ? (
                       <div className="rounded-3xl border border-dashed border-white/10 bg-surface p-6 text-sm text-white/50">
                         Este modulo ainda nao recebeu submodulos.
                       </div>
@@ -330,11 +329,11 @@ export const Dashboard = () => {
                           : 0;
 
                         return (
-                          <div
+                          <details
                             key={submodule.id}
                             className="rounded-[2rem] bg-brand-900/30 p-5 ring-1 ring-white/10"
                           >
-                            <div className="flex flex-col gap-4 border-b border-white/10 pb-4 lg:flex-row lg:items-center lg:justify-between">
+                            <summary className="flex cursor-pointer flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                               <div>
                                 <p className="text-[11px] font-black uppercase tracking-[0.2em] text-brand-pink/80">
                                   Submodulo
@@ -346,7 +345,7 @@ export const Dashboard = () => {
 
                               <div className="flex w-full max-w-xl items-center gap-3 rounded-2xl bg-surface px-4 py-3 ring-1 ring-white/10">
                                 <span className="shrink-0 text-xs font-semibold text-white/60">
-                                  {submoduleLessons.length} aulas
+                                  {submoduleLessons.filter((lesson: any) => lesson.publication_status === "published").length} disponíveis · {submoduleLessons.filter((lesson: any) => lesson.access === "allowed").length} liberadas · {completedSubmoduleLessons} concluídas
                                 </span>
                                 <div className="h-2 w-full overflow-hidden rounded-full bg-black/30">
                                   <div
@@ -358,7 +357,7 @@ export const Dashboard = () => {
                                   {completedSubmoduleLessons}/{submoduleLessons.length}
                                 </span>
                               </div>
-                            </div>
+                            </summary>
 
                             <div className="mt-4 grid gap-4">
                               {submoduleLessons.length === 0 ? (
@@ -374,13 +373,8 @@ export const Dashboard = () => {
                                       key={lesson.id}
                                       id={lesson.id}
                                       title={lesson.title}
-                                      type={
-                                        lesson.meet_link
-                                          ? "meet"
-                                          : lesson.video_url
-                                            ? "video"
-                                            : "pdf"
-                                      }
+                                      type={lesson.type}
+                                      isWaiting={lesson.access === "waiting" || lesson.access === "sequence"}
                                       isCompleted={isCompleted}
                                       isPlanned={lesson.publication_status === 'planned'}
                                       curriculumNumber={lesson.curriculum_number}
@@ -389,12 +383,12 @@ export const Dashboard = () => {
                                 })
                               )}
                             </div>
-                          </div>
+                          </details>
                         );
                       })
                     )}
                   </div>
-                </section>
+                </details>
               );
             })
           )}
