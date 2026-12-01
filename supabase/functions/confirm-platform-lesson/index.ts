@@ -6,7 +6,7 @@ import {
   ensureFreshGoogleAccessToken,
   extractMeetLink,
 } from "../_shared/google-calendar.ts";
-import { getAuthenticatedProfile } from "../_shared/supabase.ts";
+import { createUserClient, getAuthenticatedProfile } from "../_shared/supabase.ts";
 import { assertStudentCanBook } from "../_shared/billing.ts";
 import {planRecurrence,shiftZonedWeeks} from '../_shared/recurrence.ts';
 
@@ -160,7 +160,10 @@ serve(async (req) => {
       throw new Error("Este aluno nao esta vinculado a esta professora.");
     }
 
-    await assertStudentCanBook(adminClient, studentId);
+    // The write uses the administrator's session so the billing trigger can verify the actor.
+    const asManagement = profile.role === "admin";
+    const bookingClient = asManagement ? createUserClient(req) : adminClient;
+    await assertStudentCanBook(bookingClient, studentId, asManagement);
     const preferredMeet = await studentMeetPreference(adminClient, user.id, studentId);
     const selectedMeet = chooseNewLessonMeet(lesson.meet_link || null, body.meetLink, preferredMeet, body.useDefaultMeet !== false, body.replaceExistingMeet === true);
 
@@ -357,7 +360,7 @@ serve(async (req) => {
       );
 
       if (matchingAvailable) {
-        const { data: updatedLesson, error: updateError } = await adminClient
+        const { data: updatedLesson, error: updateError } = await bookingClient
           .from("scheduled_lessons")
           .update({
             student_id: studentId,
@@ -392,7 +395,7 @@ serve(async (req) => {
         continue;
       }
 
-      const { data: insertedLesson, error: insertError } = await adminClient
+      const { data: insertedLesson, error: insertError } = await bookingClient
         .from("scheduled_lessons")
         .insert({
           teacher_id: user.id,
