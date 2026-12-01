@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Liberação de conteúdo · teste local</title>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import {createElement} from 'react';
+    import {createRoot} from 'react-dom/client';
+    import {BrowserRouter, Route, Routes} from 'react-router-dom';
+    import {IndividualContentRelease} from '/src/components/pedagogy/IndividualContentRelease.tsx';
+    import {LessonView} from '/src/pages/LessonView.tsx';
+    import {LessonCard} from '/src/components/LessonCard.tsx';
+    import {supabase} from '/src/lib/supabaseClient.ts';
+    import '/src/index.css';
+
+    const params = new URL(location.href).searchParams;
+    const root = createRoot(document.getElementById('root'));
+    const mount = content => root.render(createElement(BrowserRouter, null,
+      createElement('main',{className:'app-bg min-h-screen space-y-3 p-4 text-white'}, content)));
+    if (location.pathname.startsWith('/lesson/')) {
+      mount(createElement(Routes,null,createElement(Route,{path:'/lesson/:id',element:createElement(LessonView)})));
+    } else if (params.has('student')) {
+      mount(createElement(IndividualContentRelease, {studentId:params.get('student'),courseId:params.get('course')}));
+    } else {
+      const {data,error} = await supabase.rpc('my_individual_roadmap');
+      if(error) throw error;
+      mount(data.map(lesson => createElement(LessonCard, {
+        key:lesson.id, id:lesson.id, title:lesson.title, type:lesson.type, isCompleted:false,
+        isPlanned:lesson.access==='planned', isWaiting:['sequence','waiting'].includes(lesson.access),
+      })));
+    }
+  </script>
+</body>
+</html>

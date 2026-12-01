@@ -1,3 +1,4 @@
+import {PedagogicalBookingFields} from "../components/learning/PedagogicalBookingFields";
 import {MeetReservationFields, LessonMeetEditor} from '../components/MeetSchedulingFields';
 import {normalizeMeetLink} from '../../supabase/functions/_shared/meet-link';
 import { type ReactNode, useEffect, useMemo, useState } from "react";
@@ -250,6 +251,7 @@ export const TeacherScheduling = () => {
     startOfMonth(new Date()),
   );
   const [selectedAvailabilityDate, setSelectedAvailabilityDate] = useState("");
+  const [reservationMeeting, setReservationMeeting] = useState("");
   const [reservationForm, setReservationForm] = useState({
     ...initialReservationForm,
     studentId: searchParams.get("studentId") || "",
@@ -976,6 +978,7 @@ export const TeacherScheduling = () => {
 
   const openReservationModal = (session: any) => {
     setSelectedSlotForReservation(session);
+    setReservationMeeting("");
     setReservationForm({
       ...initialReservationForm,
       requestId: crypto.randomUUID(),
@@ -1027,6 +1030,17 @@ export const TeacherScheduling = () => {
     if (error) {
       alert(await getFunctionErrorMessage(error));
     } else {
+      if (reservationMeeting) {
+        const bookedId = data?.lesson?.id || selectedSlotForReservation.id;
+        const {error: linkFailure} = await supabase.rpc("set_pedagogical_session_link", {
+          p_session: bookedId,
+          p_meeting: reservationMeeting,
+        });
+        if (linkFailure) {
+          alert("A aula foi agendada. Abra Vínculo Pedagógico na agenda para concluir o vínculo. " + linkFailure.message);
+        }
+      }
+      setReservationMeeting("");
       try {
         await runAutomaticSchedulingSync();
       } catch (syncError) {
@@ -1794,12 +1808,13 @@ export const TeacherScheduling = () => {
                   <select
                     className={fieldInputClass}
                     value={reservationForm.studentId}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      setReservationMeeting("");
                       setReservationForm({
                         ...reservationForm,
                         studentId: event.target.value,
-                      })
-                    }
+                      });
+                    }}
                   >
                     <option value="">Escolha um aluno...</option>
                     {students.map((student) => (
@@ -1830,6 +1845,10 @@ export const TeacherScheduling = () => {
                   </select>
                 </Field>
               </div>
+
+              {reservationForm.studentId && <PedagogicalBookingFields key={reservationForm.studentId}
+                studentId={reservationForm.studentId} meetingId={reservationMeeting}
+                onChange={setReservationMeeting} recurring={reservationForm.isRecurring} />}
 
               <MeetReservationFields teacherId={currentUserId} studentId={reservationForm.studentId} existingLink={selectedSlotForReservation.meet_link} value={reservationForm} onChange={choice => setReservationForm(current => ({...current, ...choice}))} />
 
@@ -2764,6 +2783,9 @@ const SessionCard = ({
           <span>Acessos: {accessCounts[session.id] || 0}</span>
           {session.recurrence_group_id && <span>Recorrencia #{session.recurrence_index}</span>}
         </div>
+
+        {session.student_id && <button type="button" className="text-sm text-brand-ice underline"
+          onClick={() => onOpenRoom(session)}>Vínculo pedagógico</button>}
 
         {!past && <LessonMeetEditor lesson={session} />}
 

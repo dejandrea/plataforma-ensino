@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "courseId": "00000000-0000-4000-8000-000000000001",
+  "meetings": [
+    {
+      "code": "logica-01",
+      "title": "Resolver problemas passo a passo",
+      "orderIndex": 1,
+      "durationMinutes": 60,
+      "kind": "progression",
+      "required": true,
+      "available": true,
+      "objectives": [
+        "Decompor um problema em passos"
+      ],
+      "mission": "Descrever e testar um algoritmo.",
+      "planVersion": "1",
+      "planSnapshot": "Rota A: resolver em conjunto. Rota B: comparar soluções. Rota C: propor uma extensão."
+    }
+  ]
+}

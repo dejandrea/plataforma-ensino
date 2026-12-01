@@ -1,0 +1,284 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Encontros pedagógicos Bitaria v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "courseId",
+    "meetings"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "courseId": {
+      "type": "string",
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "meetings": {
+      "type": "array",
+      "maxItems": 500,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9][a-z0-9._-]*$"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "\\S"
+          },
+          "description": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 20000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "moduleId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 36,
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "submoduleId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 36,
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "orderIndex": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "objectives": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 2000,
+              "pattern": "\\S"
+            }
+          },
+          "competencies": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 2000,
+              "pattern": "\\S"
+            }
+          },
+          "lessonIds": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          "prerequisites": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 2000,
+              "pattern": "\\S"
+            }
+          },
+          "mission": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 20000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completionCriteria": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 2000,
+              "pattern": "\\S"
+            }
+          },
+          "kind": {
+            "enum": [
+              "progression",
+              "consolidation",
+              "expansion"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "studentMaterials": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title",
+                "url",
+                "kind"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "pattern": "\\S"
+                },
+                "url": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^https://[A-Za-z0-9.-]+(:443)?([/?#][^\\s]*)?$"
+                },
+                "kind": {
+                  "enum": [
+                    "starter-code",
+                    "final-code",
+                    "support",
+                    "exercise",
+                    "mission",
+                    "presentation",
+                    "other"
+                  ]
+                }
+              }
+            }
+          },
+          "teacherMaterials": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title",
+                "url",
+                "kind"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "pattern": "\\S"
+                },
+                "url": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^https://[A-Za-z0-9.-]+(:443)?([/?#][^\\s]*)?$"
+                },
+                "kind": {
+                  "enum": [
+                    "starter-code",
+                    "final-code",
+                    "support",
+                    "exercise",
+                    "mission",
+                    "presentation",
+                    "other"
+                  ]
+                }
+              }
+            }
+          },
+          "raeUrl": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "pattern": "^https://[A-Za-z0-9.-]+(:443)?([/?#][^\\s]*)?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "planUrl": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "pattern": "^https://[A-Za-z0-9.-]+(:443)?([/?#][^\\s]*)?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "planVersion": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "\\S"
+          },
+          "planSnapshot": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 50000,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

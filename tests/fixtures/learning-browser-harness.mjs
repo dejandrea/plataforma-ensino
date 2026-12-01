@@ -6,7 +6,7 @@ import react from '@vitejs/plugin-react';
 import { createLearningTestDb, fixtureUsers, id, learningMigration, readSql } from './learning-test-db.mjs';
 
 
-export async function createLearningBrowser(t, {teacher = false,officialXp = false,improvements = false,video = false,pedagogy = false,curriculum = false,flashcards = false,presentations=false,lessonPackages=false,curriculumMatrix=false,pedagogicalMeetings=false} = {}) {
+export async function createLearningBrowser(t, {teacher = false,officialXp = false,improvements = false,video = false,pedagogy = false,curriculum = false,flashcards = false,presentations=false,lessonPackages=false,curriculumMatrix=false,individualRelease=false,pedagogicalMeetings=false} = {}) {
   const database = improvements||pedagogy||curriculum||flashcards ? await (await import('./improvements-db.mjs')).createImprovementsDb() : await createLearningTestDb({b1:true});
   const { db,query,login } = database;
   t.after(() => db.close());
@@ -28,6 +28,7 @@ export async function createLearningBrowser(t, {teacher = false,officialXp = fal
   if(lessonPackages){await (await import('./lesson-package-db.mjs')).prepareLessonPackages(database);lessonPipeline=(await import('./lesson-package-runtime.mjs')).lessonPackagePipeline(database,presentationPipeline);}
   if(curriculumMatrix) await (await import('./curriculum-matrix-db.mjs')).prepareCurriculumMatrix(database);
   if(pedagogicalMeetings) await db.exec(readSql(learningMigration('_pedagogical_meetings.sql')));
+  if(individualRelease) await db.exec(readSql(learningMigration('_individual_curriculum_release.sql')));
   let loseQuizResponse = false;
   let identity = 'student';
   const rpcArguments = {
@@ -62,6 +63,9 @@ export async function createLearningBrowser(t, {teacher = false,officialXp = fal
     set_pedagogical_session_link:['p_session','p_meeting'],
     record_pedagogical_session:['p_session','p_record'],
     get_my_pedagogical_journeys:[],
+    individual_release_state:['p_student','p_course'],
+    save_individual_release:['p_student','p_course','p_mode','p_submodules','p_blocked_modules','p_token','p_confirm_reduction'],
+    my_individual_roadmap:[],
     export_curriculum_matrix:['p_course'],
     preview_curriculum_matrix:['p_mode','p_course','p_document'],
     confirm_curriculum_matrix:['p_mode','p_course','p_document','p_token','p_confirmed'],
@@ -126,7 +130,7 @@ export async function createLearningBrowser(t, {teacher = false,officialXp = fal
   await new Promise(resolve => api.listen(0,'127.0.0.1',resolve));
   t.after(() => new Promise(resolve => api.close(resolve)));
   const apiUrl = `http://127.0.0.1:${api.address().port}`;
-  const vite = await createViteServer({ configFile:false,envFile:false,plugins:[react(),...(presentations?[{name:'managed-presentation-test-route',configureServer(server){server.middlewares.use((req,res,next)=>{if(req.url?.startsWith('/apresentacoes/gerenciada/'))req.url='/tests/fixtures/learning-browser.html';next();});}}]:[])],server:{host:'127.0.0.1',port:0},
+  const vite = await createViteServer({ configFile:false,envFile:false,plugins:[react(),...(individualRelease?[{name:'individual-release-lesson-route',configureServer(server){server.middlewares.use((req,res,next)=>{if(req.url?.startsWith('/lesson/'))req.url='/tests/fixtures/individual-curriculum-release.html';next();});}}]:[]),...(presentations?[{name:'managed-presentation-test-route',configureServer(server){server.middlewares.use((req,res,next)=>{if(req.url?.startsWith('/apresentacoes/gerenciada/'))req.url='/tests/fixtures/learning-browser.html';next();});}}]:[])],server:{host:'127.0.0.1',port:0},
     optimizeDeps:{include:['react','react-dom/client','react-router-dom','@supabase/supabase-js','ajv','pdf-lib','@pdf-lib/fontkit']},
     define:{'import.meta.env.VITE_SUPABASE_URL':JSON.stringify(apiUrl),'import.meta.env.VITE_SUPABASE_ANON_KEY':JSON.stringify('test-local-public-key')} });
   await vite.listen(); t.after(() => vite.close());

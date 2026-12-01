@@ -1,3 +1,4 @@
+import {StudentEnrollmentRelease} from './IndividualContentRelease';
 import {useState} from 'react';
 import {Link,useParams,useSearchParams} from 'react-router-dom';
 import {activityStatusLabels} from '../../lib/learningProgress';
@@ -74,6 +75,7 @@ export function PedagogyJourney() {
      {course&&<><PedagogyProgress value={course.percent} label="Progresso geral do curso"/><div className="flex flex-wrap gap-4 text-sm text-white/65"><p>{course.completed_lessons}/{course.total_lessons} aulas concluídas</p><p>{course.xp} XP no curso</p><p>Última atividade: {pedagogyDate(course.last_activity_at)}</p></div><Link className="btn-secondary" to={`/acompanhamento-pedagogico?aba=projetos&situacao=all&estudante=${studentId}&curso=${course.course_id}`}>Ver projetos deste curso</Link></>}
     </>}
    </section>
+      <StudentEnrollmentRelease key={studentId} studentId={studentId} preferredCourse={course?.course_id ?? ''}/>
    {course&&<CourseJourney key={`${studentId}-${course.course_id}`} data={query.data} courseId={course.course_id} studentId={studentId}/>}
   </>}</PedagogyState>
  </div>;
