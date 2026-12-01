@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Encontros Pedagógicos · teste local</title>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import {createElement} from 'react';
+    import {createRoot} from 'react-dom/client';
+    import {BrowserRouter} from 'react-router-dom';
+    import {PedagogicalMeetings} from '/src/components/management/PedagogicalMeetings.tsx';
+    import {PedagogicalSession} from '/src/components/learning/PedagogicalSession.tsx';
+    import {PedagogicalJourney} from '/src/components/learning/PedagogicalJourney.tsx';
+    import '/src/index.css';
+
+    const params = new URL(location.href).searchParams;
+    const mode = params.get('mode');
+    const content = mode === 'session' ? createElement(PedagogicalSession, {
+      staff: true, canRecord: true, sessionId: params.get('id'),
+    }) : mode === 'journey' ? createElement(PedagogicalJourney) :
+      createElement(PedagogicalMeetings, {courseId: params.get('id')});
+    createRoot(document.getElementById('root')).render(createElement(BrowserRouter, null,
+      createElement('main', {className: 'app-bg min-h-screen p-4 text-white'}, content)));
+  </script>
+</body>
+</html>

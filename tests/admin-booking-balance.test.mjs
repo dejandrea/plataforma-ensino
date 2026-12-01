@@ -34,7 +34,7 @@ test('only authenticated active management can book with zero balance, including
   await db.exec(roles + guards);
   const calendar = readMigration('20261022204126_separate_calendar_import_from_booking.sql');
   await db.exec(calendar.slice(calendar.indexOf('create or replace function'), calendar.indexOf('create function public.import_google_calendar_lessons')));
-  await db.exec(readMigration('20261130171200_allow_admin_booking_without_balance.sql'));
+  await db.exec(readMigration('20261130203308_allow_admin_booking_without_balance.sql'));
 
   const actor = async (role, user) => {
     await db.exec('reset role');
