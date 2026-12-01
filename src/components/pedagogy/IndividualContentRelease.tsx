@@ -156,6 +156,7 @@ export function StudentEnrollmentRelease({studentId, preferredCourse}: {studentI
   const [enrollments, setEnrollments] = useState<{id: string; title: string}[]>();
   const [selected, setSelected] = useState('');
   const [error, setError] = useState('');
+  const [enrollmentRevision, setEnrollmentRevision] = useState(0);
   useEffect(() => {
     let active = true;
     void supabase.from('student_courses').select('course_id,courses(title)').eq('student_id', studentId).then(result => {
@@ -168,10 +169,13 @@ export function StudentEnrollmentRelease({studentId, preferredCourse}: {studentI
       setEnrollments(rows.flatMap(row => row.courses ? [{id: row.course_id, title: row.courses.title}] : []));
     });
     return () => { active = false; };
-  }, [studentId]);
-  const courseId = selected || enrollments?.find(item => item.id === preferredCourse)?.id || enrollments?.[0]?.id;
+  }, [studentId, enrollmentRevision]);
+  const courseId = enrollments?.find(item => item.id === selected)?.id ||
+    enrollments?.find(item => item.id === preferredCourse)?.id || enrollments?.[0]?.id;
   return <section className="space-y-3">
     {error && <p role="alert">{error}</p>}
+    {enrollments && <CreateEnrollment studentId={studentId} enrolledCourses={enrollments.map(item => item.id)}
+      onCreated={id => { setSelected(id); setEnrollmentRevision(revision => revision + 1); }}/>}
     {enrollments?.length === 0 && <p className="text-sm text-white/65">Este aluno ainda não tem matrícula para liberação de conteúdo.</p>}
     {enrollments && enrollments.length > 1 && <label className="grid max-w-xl gap-2 text-sm text-white/70">
       Matrícula para liberação
@@ -181,4 +185,83 @@ export function StudentEnrollmentRelease({studentId, preferredCourse}: {studentI
     </label>}
     {courseId && <IndividualContentRelease key={courseId} studentId={studentId} courseId={courseId}/>}
   </section>;
+}
+
+function CreateEnrollment({studentId, enrolledCourses, onCreated}: {
+  studentId: string; enrolledCourses: string[]; onCreated: (courseId: string) => void;
+}) {
+  const [courses, setCourses] = useState<{id: string; title: string}[]>();
+  const [course, setCourse] = useState('');
+  const [mode, setMode] = useState<Mode>('controlled');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    let active = true;
+    async function loadCourses() {
+      const {data: {user}} = await supabase.auth.getUser();
+      if (!user || !active) return;
+      const {data: profile} = await supabase.from('profiles').select('role,is_active').eq('id', user.id).maybeSingle();
+      if (!active || !profile?.is_active || profile.role !== 'admin') return;
+      const result = await supabase.from('courses').select('id,title').eq('is_active', true).order('title');
+      if (!active) return;
+      if (result.error) setError('Não foi possível carregar os cursos disponíveis para matrícula.');
+      else setCourses(result.data);
+    }
+    void loadCourses();
+    return () => { active = false; };
+  }, []);
+  const availableCourses = courses?.filter(item => !enrolledCourses.includes(item.id)) ?? [];
+
+  async function createEnrollment() {
+    if (pending || !availableCourses.some(item => item.id === course)) return;
+    setPending(true);
+    setError('');
+    setSaved(false);
+    try {
+      const {error: enrollmentError} = await supabase.rpc('create_student_course_enrollment', {
+        p_student: studentId, p_course: course, p_mode: mode,
+      });
+      if (enrollmentError) throw enrollmentError;
+      onCreated(course);
+      setCourse('');
+      setMode('controlled');
+      setSaved(true);
+    } catch (failure) {
+      setError(failure && typeof failure === 'object' && 'message' in failure
+        ? String(failure.message) : 'Não foi possível criar a matrícula.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <>
+    {availableCourses.length > 0 && <details className="rounded-3xl bg-surface p-5 text-white ring-1 ring-white/10">
+      <summary className="cursor-pointer text-lg font-bold">Nova matrícula</summary>
+      <form className="mt-4 space-y-4" onSubmit={event => { event.preventDefault(); void createEnrollment(); }}>
+        <fieldset disabled={pending} className="space-y-4">
+          <label className="grid max-w-sm gap-2">Curso para matricular
+            <select required className={pedagogyField} value={course} onChange={event => setCourse(event.target.value)}>
+              <option value="">Selecione um curso</option>
+              {availableCourses.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+            </select>
+          </label>
+          <label className="grid max-w-sm gap-2">Acesso inicial
+            <select className={pedagogyField} value={mode} onChange={event => setMode(event.target.value as Mode)}>
+              <option value="controlled">Controlado — começar bloqueado</option>
+              <option value="free">Livre — liberar aulas publicadas</option>
+            </select>
+          </label>
+          <p className="text-sm text-white/75">{mode === 'controlled'
+            ? 'O curso aparece na jornada do aluno quando uma aula publicada for liberada.'
+            : 'O aluno terá acesso imediato às aulas publicadas disponíveis para a matrícula.'}</p>
+          <button className="btn-primary" type="submit" disabled={!course || pending}>
+            {pending ? 'Matriculando…' : 'Confirmar matrícula'}
+          </button>
+        </fieldset>
+      </form>
+    </details>}
+    {saved && <p role="status" className="text-emerald-200">Matrícula criada.</p>}
+    {error && <p role="alert">{error}</p>}
+  </>;
 }

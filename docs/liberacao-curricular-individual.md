@@ -12,7 +12,10 @@ validada também no servidor.
 - A identidade é a matrícula existente em `student_courses`, distinguida
   pelo aluno, curso e `created_at`. Matrículas anteriores à migration
   continuam com a sequência anterior até a primeira alteração explícita.
-  Novas matrículas começam em modo livre.
+  A equipe administrativa pode criar uma matrícula pela seção **Nova
+  matrícula** na jornada do aluno. O modo **Controlado** é a opção inicial
+  e deixa o curso oculto até que uma aula publicada seja liberada. A opção
+  **Livre** libera o acesso na mesma operação que cria a matrícula.
 - O modo **Livre** libera as aulas publicadas do currículo disponível à
   matrícula. O modo **Controlado** requer habilitação do módulo e seleção
   dos submódulos autorizados. Bloquear o módulo preserva as seleções dos
@@ -62,7 +65,10 @@ validada também no servidor.
 
 ## Arquivos
 
-A migration é `supabase/migrations/20261201010000_individual_curriculum_release.sql`.
+A liberação individual foi criada pela migration
+`20261201010000_individual_curriculum_release.sql`. A migration
+`20261201020000_require_course_enrollment.sql` exige a matrícula em todos
+os cursos e registra o acesso inicial na mesma transação.
 Os pontos de entrada são `PedagogyJourney.tsx`, `IndividualContentRelease.tsx`,
 `Dashboard.tsx` e `LessonCard.tsx`. Os testes estão nos arquivos
 `tests/individual-curriculum-release*.test.mjs` e nas fixtures de navegador.
@@ -74,10 +80,9 @@ Os pontos de entrada são `PedagogyJourney.tsx`, `IndividualContentRelease.tsx`,
   podem continuar acessíveis. URLs temporárias de apresentações já emitidas
   podem permanecer válidas até expirarem. O bloqueio impede a emissão de
   novas URLs pela plataforma.
-- Cursos com acesso legado sem matrícula preservam as regras anteriores de
-  progressão e só passam a ter configuração individual após uma matrícula.
-  A verificação agregada em produção identificou um aluno ativo nessa
-  situação, com acesso a dois cursos. O schema exige submódulo por aula.
+- O acesso às aulas e ao catálogo da jornada exige matrícula. Quando um
+  acesso legado fica oculto, os registros de progresso permanecem no
+  banco. O schema exige submódulo por aula.
 - Após autorização de publicação, reconfirme o deployment ativo
   e as funções SQL reaproveitadas. Estabeleça e valide um ponto de
   recuperação atualizado que inclua a Central já publicada. Aplique só
