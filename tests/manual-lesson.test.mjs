@@ -76,16 +76,16 @@ test('denies professor/student and inactive admins before any lesson write', asy
   assert.equal(inactive.inserts.length, 0);
 });
 
-test('records completed manual lesson, manager attribution, and no invented attendance', async () => {
+test('records an elapsed lesson pending its pedagogical report with manager attribution', async () => {
   const result = runHandler('admin');
   const response = await result.handler(request());
   assert.equal(response.status, 201);
   const row = result.inserts[0];
-  assert.equal(row.status, 'completed');
+  assert.equal(row.status, 'scheduled');
   assert.equal(row.calendar_provider, 'manual');
   assert.equal(row.created_by, 'admin');
-  assert.equal(row.completed_by, 'admin');
-  assert.equal(row.completed_at, row.ends_at);
+  assert.equal('completed_by' in row, false);
+  assert.equal('completed_at' in row, false);
   assert.equal(row.teacher_id, payload.teacherId);
   assert.equal(row.student_id, payload.studentId);
   assert.equal('student_joined_at' in row, false);

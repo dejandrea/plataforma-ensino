@@ -236,6 +236,11 @@
               }
             }
           },
+          "raeCode": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
           "raeUrl": {
             "oneOf": [
               {

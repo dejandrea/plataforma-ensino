@@ -1,6 +1,6 @@
 import { CompletedLessonTitleEditor } from '../components/CompletedLessonTitleEditor';
 import { useEffect, useMemo, useState } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { supabase } from "../lib/supabaseClient";
 import { FunctionsHttpError } from "@supabase/supabase-js";
@@ -48,6 +48,8 @@ const formatShortDate = (value?: string | null) =>
       })
     : "Nao registrado";
 
+
+
 const getLessonHours = (lesson: { starts_at: string; ends_at: string }) =>
   (new Date(lesson.ends_at).getTime() - new Date(lesson.starts_at).getTime()) / 3_600_000;
 
@@ -72,6 +74,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
       ? tab
       : "history";
   });
+  const navigate = useNavigate();
   const [sessions, setSessions] = useState<any[]>([]);
   const [savingTitle, setSavingTitle] = useState(false);
   const [updatingSessionId, setUpdatingSessionId] = useState<string | null>(null);
@@ -81,7 +84,6 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
   const [discountError, setDiscountError] = useState("Carregando descontos...");
   const [discountStudentId, setDiscountStudentId] = useState<string | null>(null);
   const [showManualLessonForm, setShowManualLessonForm] = useState(false);
-  const [manualLessonMessage, setManualLessonMessage] = useState("");
   const [teacherNames, setTeacherNames] = useState<Record<string, string>>({});
   const [accessCounts, setAccessCounts] = useState<Record<string, number>>({});
   const [selectedStudentId, setSelectedStudentId] = useState("all");
@@ -117,18 +119,18 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
     setActiveTab(normalizedTab);
   }, [searchParams, financialOnly]);
 
-  const updateAttendanceStatus = async (session: any, status: "completed" | "cancelled") => {
+  const cancelAttendance = async (session: any) => {
     if (updatingSessionId || savingTitle) return;
     setUpdatingSessionId(session.id);
     setStatusMessage("");
     try {
       const { data, error } = await supabase.functions.invoke("update-lesson-history-status", {
-        body: { lessonId: session.id, status },
+        body: { lessonId: session.id, status: "cancelled" },
       });
       if (error) throw error;
       if (!data?.lesson?.id) throw new Error("Não foi possível confirmar a atualização da aula.");
       setSessions((previous) => previous.map((item) => item.id === session.id ? data.lesson : item));
-      setStatusMessage(`Aula "${session.title}" marcada como ${status === "completed" ? "concluída" : "cancelada"}.`);
+      setStatusMessage(`Aula "${session.title}" marcada como cancelada.`);
     } catch (error) {
       let message = error instanceof Error ? error.message : "Erro ao atualizar aula.";
       if (error instanceof FunctionsHttpError) {
@@ -401,7 +403,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
 
       return [
         { label: "Alunos faturados", value: studentSummaries.length },
-        { label: "Horas concluidas", value: `${totalHours.toFixed(1)}h` },
+        { label: "Horário agendado das sessões concluídas", value: `${totalHours.toFixed(1)}h` },
         { label: "Total previsto", value: discountError ? "Indisponível" : formatCurrency(totalAmount) },
       ];
     }
@@ -701,13 +703,11 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
 
             {userRole === "admin" && (
               <div className="mt-4">
-                {!showManualLessonForm && <button type="button" className="btn-primary" onClick={() => { setManualLessonMessage(""); setShowManualLessonForm(true); }}>Inserir aula manualmente</button>}
-                {showManualLessonForm && <ManualLessonForm students={studentOptions} teachers={teacherOptions} onCancel={() => setShowManualLessonForm(false)} onSaved={() => {
+                {!showManualLessonForm && <button type="button" className="btn-primary" onClick={() => { setShowManualLessonForm(true); }}>Inserir aula manualmente</button>}
+                {showManualLessonForm && <ManualLessonForm students={studentOptions} teachers={teacherOptions} onCancel={() => setShowManualLessonForm(false)} onSaved={lesson => {
                   setShowManualLessonForm(false);
-                  setManualLessonMessage("Aula registrada com sucesso. Ela já está disponível no histórico e no financeiro. Confira os filtros se ela não aparecer na lista.");
-                  void fetchReportData();
+                  navigate(`/sala/aula/${lesson.id}`);
                 }} />}
-                {manualLessonMessage && <p role="status" className="mt-3 text-sm text-brand-ice">{manualLessonMessage}</p>}
               </div>
             )}
 
@@ -962,15 +962,15 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
                         </p>
                       )}
 
-              <div className="border-t border-white/10 pt-3">
-                <button
-                  type="button"
+              <div className="flex flex-wrap gap-2 border-t border-white/10 pt-3">
+                <Link className="btn-secondary" to={`/sala/aula/${item.session.id}`}>Consultar ficha</Link>
+                {item.session.status === "completed" && <button
+                  type="button" className="btn-secondary text-rose-200"
                   disabled={updatingSessionId !== null || savingTitle}
-                  onClick={() => void updateAttendanceStatus(item.session, item.session.status === "completed" ? "cancelled" : "completed")}
-                  className={`inline-flex min-h-10 w-full items-center justify-center rounded-xl border px-3 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-lavender disabled:cursor-wait disabled:opacity-50 ${item.session.status === "completed" ? "border-rose-300/25 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20" : "border-emerald-300/25 bg-emerald-400/10 text-emerald-200 hover:bg-emerald-400/20"}`}
+                  onClick={() => void cancelAttendance(item.session)}
                 >
-                  {updatingSessionId === item.session.id ? "Salvando..." : item.session.status === "completed" ? "Marcar como cancelada" : "Marcar como concluída"}
-                </button>
+                  {updatingSessionId === item.session.id ? "Salvando..." : "Marcar como cancelada"}
+                </button>}
               </div>
                       <div className="grid gap-2 text-sm">
                         <PresenceRow

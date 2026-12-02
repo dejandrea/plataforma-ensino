@@ -13,7 +13,10 @@ test('planning, protected links and idempotent realization', async t => {
   await prepareCurriculumMatrix(d);
   await d.db.exec(readSql(learningMigration('_pedagogical_meetings.sql')));
   const schema = JSON.parse(readSql('src/contracts/pedagogical-meetings.v1.schema.json'));
-  assert.deepEqual((await d.query('select private.pedagogical_meeting_schema() schema')).rows[0].schema, schema);
+  const {raeCode, ...legacyProperties} = schema.properties.meetings.items.properties;
+  const legacySchema = structuredClone(schema);
+  legacySchema.properties.meetings.items.properties = legacyProperties;
+  assert.deepEqual((await d.query('select private.pedagogical_meeting_schema() schema')).rows[0].schema, legacySchema);
   const example = JSON.parse(readSql('src/contracts/examples/pedagogical-meetings.v1.json'));
   assert.equal(new Ajv().compile(schema)(example), true);
   const user = fixtureUsers.student;

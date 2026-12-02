@@ -1,9 +1,13 @@
-import {useCallback, useEffect, useState, type FormEvent} from 'react';
+import {useCallback, useEffect, useState} from 'react';
+import {ConfirmedPedagogicalRecord, PedagogicalRecordForm, type Confirmation, type PedagogicalRecord} from './PedagogicalRecordForm';
 import {supabase} from '../../lib/supabaseClient';
 
 type Material = {title: string; url: string};
 type Meeting = {
   id: string;
+  code?: string;
+  raeCode?: string;
+  competencies?: string[];
   title: string;
   durationMinutes: number;
   objectives?: string[];
@@ -28,7 +32,19 @@ type SessionData = {
     meetingId: string;
     courseId: string;
     course: string;
-    meeting: Meeting;
+    meeting?: Meeting;
+    draft?: PedagogicalRecord;
+    confirmation?: Confirmation;
+    priorConfirmations?: Confirmation[];
+    title?: string;
+    enrolledAt?: string;
+    student?: string;
+    teacher?: string;
+    startsAt?: string;
+    endsAt?: string;
+    hasEnded?: boolean;
+    sessionStatus?: string;
+    sessionTrack?: string;
     record: RecordData | null;
     courseProgress?: {
       sequence: {title: string; state: string}[];
@@ -44,12 +60,6 @@ const states: Record<string, string> = {
   unscheduled: 'A agendar', scheduled: 'Agendado', held: 'Realizado',
   completed: 'Concluído pedagogicamente', consolidation: 'Precisa de consolidação',
 };
-const recordFields = {
-  objectives: 'Objetivos alcançados', outcome: 'Resultado pedagógico', difficulties: 'Dificuldades',
-  autonomy: 'Autonomia', privateNotes: 'Observações privadas', feedback: 'Feedback ao aluno',
-  nextSteps: 'Orientações para o próximo encontro',
-};
-
 async function call(name: string, args: Record<string, unknown>) {
   const {data, error} = await supabase.rpc(name, args);
   if (error) throw error;
@@ -66,7 +76,7 @@ function Materials({title, values}: {title: string; values?: Material[]}) {
   </section>;
 }
 
-export function PedagogicalSession({sessionId, staff, canRecord}: {sessionId: string; staff: boolean; canRecord: boolean}) {
+export function PedagogicalSession({sessionId, staff, canRecord, onConfirmed}: {sessionId: string; staff: boolean; canRecord: boolean; onConfirmed?: () => Promise<void>}) {
   const [data, setData] = useState<SessionData>();
   const [course, setCourse] = useState('');
   const [meeting, setMeeting] = useState('');
@@ -89,21 +99,12 @@ export function PedagogicalSession({sessionId, staff, canRecord}: {sessionId: st
       await call(name, {p_session: sessionId, ...args});
       await load();
       setNotice(message);
+      if (name === 'record_pedagogical_session' && (args.p_record as {action: string}).action === 'confirm') await onConfirmed?.();
     } catch (reason) {
       setError((reason as {message?: string}).message ?? 'Falha ao salvar.');
     } finally {
       setBusy(false);
     }
-  }
-
-  function record(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const text = Object.fromEntries(Object.entries(recordFields).map(([key]) => [key, String(values.get(key) ?? '')]));
-    void save('record_pedagogical_session', {p_record: {
-      ...text, present: values.has('present'), status: values.get('status'), minutes: Number(values.get('minutes')),
-      completed: values.has('completed'), route: values.get('route'), followUp: values.get('followUp'),
-    }}, 'Realização registrada.');
   }
 
   if (!staff && !data?.link) return null;
@@ -117,7 +118,7 @@ export function PedagogicalSession({sessionId, staff, canRecord}: {sessionId: st
     <h2 className="text-lg font-bold">{staff ? 'Vínculo Pedagógico' : 'Encontro Pedagógico'}</h2>
     {error && <p role="alert" className="text-red-200">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {staff && data && !realization && <div className="space-y-2">
+    {staff && data && !realization && !link?.draft && <div className="space-y-2">
       <div className="grid gap-2 sm:grid-cols-2">
         <label>Matrícula
           <select aria-label="Matrícula" className={input} value={course} disabled={busy} onChange={event => {
@@ -142,7 +143,7 @@ export function PedagogicalSession({sessionId, staff, canRecord}: {sessionId: st
         onClick={() => void save('set_pedagogical_session_link', {p_meeting: meeting || null}, 'Vínculo atualizado.')}>Salvar vínculo</button>
     </div>}
     {current && <>
-      <p className="font-semibold">{link.course} · {current.title}</p>
+      <p className="font-semibold">{link?.course} · {current.title}</p>
       {staff && <>
         {current.objectives?.length ? <ul className="list-disc pl-5">{current.objectives.map(objective => <li key={objective}>{objective}</li>)}</ul> : null}
         {current.mission && <p>{current.mission}</p>}
@@ -155,46 +156,49 @@ export function PedagogicalSession({sessionId, staff, canRecord}: {sessionId: st
           <p className="whitespace-pre-wrap break-words">{current.planSnapshot}</p>
         </details>}
         <Materials title="Materiais docentes" values={current.teacherMaterials}/>
-        {link.courseProgress && <details>
+        {link?.courseProgress && <details>
           <summary>Sequência curricular e histórico</summary>
-          <ul>{link.courseProgress.sequence.map((item, index) =>
+          <ul>{link?.courseProgress.sequence.map((item, index) =>
             <li key={index}>{item.title} · {states[item.state]}</li>)}</ul>
-          <ul className="mt-2 space-y-2">{link.courseProgress.history.filter(item => item.id !== sessionId && item.held).map(item =>
+          <ul className="mt-2 space-y-2">{link?.courseProgress.history.filter(item => item.id !== sessionId && item.held).map(item =>
             <li key={item.id}>{item.title} · {new Date(item.startsAt).toLocaleDateString('pt-BR')}
               {item.feedback && <p className="whitespace-pre-wrap">{item.feedback}</p>}
             </li>)}</ul>
         </details>}
 
-        {!!link.preparation?.length && <section>
+        {!!link?.preparation?.length && <section>
           <h4 className="font-semibold">Preparação assíncrona</h4>
-          <ul>{link.preparation.map(item => <li key={item.title}>{item.title} · {item.completed ? 'Concluída' : 'Pendente'}</li>)}</ul>
+          <ul>{link?.preparation.map(item => <li key={item.title}>{item.title} · {item.completed ? 'Concluída' : 'Pendente'}</li>)}</ul>
         </section>}
       </>}
       <Materials title="Materiais do aluno" values={current.studentMaterials}/>
       {!staff && realization?.feedback && <p className="whitespace-pre-wrap">{realization.feedback}</p>}
       {!staff && realization?.nextSteps && <p className="whitespace-pre-wrap">{realization.nextSteps}</p>}
-      {staff && canRecord && <details>
-        <summary>{realization ? 'Corrigir realização' : 'Registrar realização'}</summary>
-        <form className="grid gap-3 py-3 sm:grid-cols-2" onSubmit={record} key={JSON.stringify(realization)}>
-          <label><input type="checkbox" name="present" defaultChecked={realization?.present ?? false}/> Aluno presente</label>
-          <label><input type="checkbox" name="completed" defaultChecked={realization?.completed}/> Encontro concluído pedagogicamente</label>
-          <label>Realização<select name="status" className={input} defaultValue={realization?.status ?? 'held'}>
-            <option value="held">Realizada</option><option value="not_held">Não realizada</option>
-          </select></label>
-          <label>Minutos realizados<input type="number" min={0} max={1440} required name="minutes" className={input}
-            defaultValue={realization?.minutes ?? ''}/></label>
-          <label>Rota<select name="route" className={input} defaultValue={realization?.route ?? ''}>
-            <option value="">Sem rota</option><option>A</option><option>B</option><option>C</option>
-          </select></label>
-          <label>Próximo passo<select name="followUp" className={input} defaultValue={realization?.followUp ?? ''}>
-            <option value="">Sem complemento</option><option value="consolidation">Consolidação</option><option value="expansion">Expansão</option>
-          </select></label>
-          {Object.entries(recordFields).map(([key, label]) => <label key={key}>{label}
-            <textarea name={key} className={input} defaultValue={String(realization?.[key] ?? '')} maxLength={key === 'autonomy' ? 500 : 10000}/>
-          </label>)}
-          <button className={button} disabled={busy}>Salvar realização</button>
-        </form>
+    </>}
+    {staff && link && <>
+      <dl className="grid gap-2 text-white/80 sm:grid-cols-2">
+        <div><dt>Aluno</dt><dd>{link.student || 'Não verificado'}</dd></div>
+        <div><dt>Professora responsável</dt><dd>{link.teacher || 'Não verificada'}</dd></div>
+        <div><dt>Curso e matrícula</dt><dd>{link.course || 'Sessão avulsa'}{link.enrolledAt && ` · ${new Date(link.enrolledAt).toLocaleString('pt-BR')}`}</dd></div>
+        <div><dt>Encontro</dt><dd>{current?.title || link.title}{current?.code && ` · ${current.code}`}</dd></div>
+        <div><dt>RAE</dt><dd>{current?.raeCode || 'Código não registrado'}{current?.planVersion && ` · versão ${current.planVersion}`}</dd></div>
+        <div><dt>Horário agendado</dt><dd>{link.startsAt && new Date(link.startsAt).toLocaleString('pt-BR')} – {link.endsAt && new Date(link.endsAt).toLocaleString('pt-BR')}</dd></div>
+      </dl>
+      {link.confirmation && <ConfirmedPedagogicalRecord confirmation={link.confirmation}/>}
+      {link.priorConfirmations?.map((confirmation, index) =>
+        <ConfirmedPedagogicalRecord key={`${confirmation.confirmedAt}-${index}`} confirmation={confirmation} previous/>)}
+      {realization && !link.confirmation && <p>Registro histórico · {realization.minutes} min · {realization.status === 'held' ? 'Realizada' : 'Não realizada'}</p>}
+      {canRecord && link.sessionStatus !== 'cancelled' && <details>
+        <summary>{realization ? 'Consultar ou corrigir ficha pedagógica' : 'Registro pedagógico pendente'}</summary>
+        <PedagogicalRecordForm key={JSON.stringify(link.draft ?? link.confirmation ?? realization)}
+          initial={link.draft ?? (link.confirmation ? {...link.confirmation.fields,correctionReason:''} : undefined)}
+          allowTechnology={!current && link.sessionTrack === 'mentoring'} historicalTechnology={link.confirmation?.technology}
+          competencies={current?.competencies ?? []} correction={!!realization} busy={busy}
+          onSave={record => save('record_pedagogical_session', {p_record:record},
+            (record as {action:string}).action === 'draft' ? 'Rascunho salvo.' : 'Ficha confirmada.')}/>
       </details>}
+      {!canRecord && !realization && <p>A ficha fica disponível após o horário previsto.</p>}
+      {link.sessionStatus === 'cancelled' && realization && <p>Sessão cancelada. O registro histórico foi preservado.</p>}
     </>}
   </section>;
 }

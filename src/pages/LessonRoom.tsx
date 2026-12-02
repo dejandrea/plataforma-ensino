@@ -35,7 +35,6 @@ export const LessonRoom = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [joiningMeet, setJoiningMeet] = useState(false);
-  const [completingLesson, setCompletingLesson] = useState(false);
   const [currentUser, setCurrentUser] = useState<{
     id: string;
     role: string;
@@ -181,32 +180,7 @@ export const LessonRoom = () => {
     setJoiningMeet(false);
   };
 
-  const handleCompleteLesson = async () => {
-    if (!lesson || !currentUser || !isTeacherView) return;
 
-    setCompletingLesson(true);
-
-    const completedAt = new Date().toISOString();
-    const { error } = await supabase
-      .from("scheduled_lessons")
-      .update({
-        status: "completed",
-        completed_at: completedAt,
-        completed_by: currentUser.id,
-        updated_at: completedAt,
-      })
-      .eq("id", lesson.id);
-
-    if (error) {
-      alert(error.message);
-      setCompletingLesson(false);
-      return;
-    }
-
-    await fetchRoomData(true);
-    setCompletingLesson(false);
-    alert("Aula concluida com sucesso.");
-  };
 
   if (loading && lessonId) {
     return (
@@ -286,7 +260,8 @@ export const LessonRoom = () => {
         </header>
 
         {lesson.student_id && <PedagogicalSession key={lesson.id} sessionId={lesson.id} staff={isTeacherView}
-          canRecord={lesson.status !== "cancelled" && Date.parse(lesson.starts_at) <= now} />}
+          canRecord={lesson.status !== "cancelled" && Date.parse(lesson.ends_at) <= now}
+          onConfirmed={() => fetchRoomData(true)} />}
 
         {isTeacherView && lesson.session_track === "course" && lesson.student_id && (
           <TeacherLearningPanel scheduledLessonId={lesson.id} meetingStatus={lesson.status} />
@@ -407,34 +382,7 @@ export const LessonRoom = () => {
               )}
             </div>
 
-            {isTeacherView && (
-              <div className="rounded-[2rem] bg-surface p-6 ring-1 ring-white/10">
-                <p className="text-xs font-black uppercase tracking-[0.18em] text-white/35">
-                  Fechamento da aula
-                </p>
-                <h2 className="mt-3 text-2xl font-bold text-white">
-                  Concluir encontro
-                </h2>
-                <p className="mt-3 text-sm leading-6 text-white/60">
-                  Quando a sessao terminar, volte para esta sala interna e conclua a
-                  aula. Esse passo fecha o registro oficial usado no resumo mensal do
-                  aluno.
-                </p>
 
-                <button
-                  type="button"
-                  onClick={handleCompleteLesson}
-                  disabled={completingLesson || lesson.status !== "scheduled"}
-                  className="mt-6 inline-flex w-full items-center justify-center rounded-2xl bg-surface px-4 py-4 text-sm font-bold text-white ring-1 ring-white/15 transition hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {completingLesson
-                    ? "Concluindo..."
-                    : lesson.status === "completed"
-                      ? "Aula concluida"
-                      : "Concluir aula"}
-                </button>
-              </div>
-            )}
           </aside>
         </div>
       </div>

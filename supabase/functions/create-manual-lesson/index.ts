@@ -21,11 +21,9 @@ serve(async (req) => {
     if (teacherError || !["admin", "professor"].includes(teacher?.role)) throw new Error("Professora não encontrada.");
     const { data: lesson, error } = await adminClient.from("scheduled_lessons").insert({
       ...record,
-      status: "completed",
+      status: "scheduled",
       calendar_provider: "manual",
       created_by: user.id,
-      completed_by: user.id,
-      completed_at: record.ends_at,
     }).select("*").single();
     if (error?.code === "23505") {
       // A retry after a lost response must not create another billable lesson.

@@ -29,13 +29,14 @@ const formatCurrency = (value: number) =>
     currency: "BRL",
   });
 
-const getLessonHours = (lesson: { starts_at: string; ends_at: string }) =>
-  (new Date(lesson.ends_at).getTime() - new Date(lesson.starts_at).getTime()) / 3_600_000;
+
 
 export const StudentHistory = () => {
   const { studentId } = useParams();
   const [student, setStudent] = useState<any>(null);
   const [evaluations, setEvaluations] = useState<any[]>([]);
+  const [mentoringHours, setMentoringHours] = useState<{id: string; name: string; minutes: number}[]>([]);
+  const [mentoringHoursError, setMentoringHoursError] = useState(false);
   const [completedLessons, setCompletedLessons] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [exportingPdf, setExportingPdf] = useState(false);
@@ -99,7 +100,16 @@ export const StudentHistory = () => {
 
     setStudent(profile);
     setEvaluations(evaluationData || []);
-    setCompletedLessons(completedLessonData || []);
+    const rows = completedLessonData || [];
+    const [{data: minutes,error: minutesError},{data: technologyHours,error: technologyError}] = await Promise.all([
+      rows.length ? supabase.rpc('recognized_synchronous_minutes', {p_sessions: rows.map(lesson => lesson.id)})
+        : Promise.resolve({data:{},error:null}),
+      supabase.rpc('mentoring_technology_hours', {p_student:studentId}),
+    ]);
+    if (minutesError) console.error('Erro ao consultar duração pedagógica:', minutesError.message);
+    setMentoringHours(technologyHours ?? []);
+    setMentoringHoursError(!!technologyError);
+    setCompletedLessons(rows.map(lesson => ({...lesson, recognizedMinutes: minutes?.[lesson.id] ?? 0})));
     setLoading(false);
   }
 
@@ -129,7 +139,7 @@ export const StudentHistory = () => {
       const group = grouped.get(monthKey);
       group?.lessons.push(lesson);
       if (group) {
-        group.totalHours += getLessonHours(lesson);
+        group.totalHours += lesson.recognizedMinutes / 60;
       }
     }
 
@@ -150,7 +160,7 @@ export const StudentHistory = () => {
       `Relatorio de aulas realizadas - ${student?.full_name || "Aluno"}`,
       `Periodo: ${report.label}`,
       `Total de aulas concluidas: ${report.lessons.length}`,
-      `Carga horaria total: ${report.totalHours.toFixed(1)}h`,
+      `Carga horaria pedagogica confirmada: ${report.totalHours.toFixed(1)}h`,
       `Valor hora/aula: ${
         hourlyRate != null ? formatCurrency(hourlyRate) : "Nao definido"
       }`,
@@ -239,6 +249,13 @@ export const StudentHistory = () => {
             </p>
 
             <div className="mt-6 space-y-4">
+              {(mentoringHours.length > 0 || mentoringHoursError) && <section className="mb-5 rounded-2xl bg-surface p-4 ring-1 ring-white/10">
+                <h3 className="font-bold text-white">Carga horária de mentoria por tecnologia</h3>
+                {mentoringHoursError && <p role="alert" className="text-red-200">Não foi possível consultar a carga horária das mentorias.</p>}
+                <ul className="mt-3 space-y-2">{mentoringHours.map(item => <li key={item.id} className="flex justify-between gap-3 text-white/85">
+                  <span>{item.name}</span><span>{Math.floor(item.minutes / 60)} h {item.minutes % 60} min</span>
+                </li>)}</ul>
+              </section>}
               {monthlyCompletedReports.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-white/15 p-5 text-sm text-white/45">
                   Ainda nao ha aulas concluidas registradas para este aluno.
@@ -309,7 +326,7 @@ export const StudentHistory = () => {
                         value={String(report.lessons.length)}
                       />
                       <ReportStat
-                        label="Carga horaria"
+                        label="Carga horaria pedagogica"
                         value={`${report.totalHours.toFixed(1)}h`}
                       />
                       <ReportStat

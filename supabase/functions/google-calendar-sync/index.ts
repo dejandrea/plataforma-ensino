@@ -213,7 +213,7 @@ serve(async (req) => {
       const endsAt = event.end.dateTime;
       const hasEnded = new Date(endsAt).getTime() < Date.now();
       if (hasEnded && !matchedStudentId) return null;
-      const googleStatus = !matchedStudentId ? "available" : hasEnded ? "completed" : "scheduled";
+      const googleStatus = matchedStudentId ? "scheduled" : "available";
 
       return {
         teacher_id: teacherId,

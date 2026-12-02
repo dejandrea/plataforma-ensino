@@ -217,6 +217,22 @@ export const TeacherScheduling = () => {
   const [currentUserId, setCurrentUserId] = useState("");
   const [students, setStudents] = useState<any[]>([]);
   const [sessions, setSessions] = useState<any[]>([]);
+  const [recordStates, setRecordStates] = useState<{id: string; pending: boolean; status: string | null; title: string;
+    startsAt: string; endsAt: string; student: string | null}[]>([]);
+  const [recordFilter, setRecordFilter] = useState('pending');
+  const [recordError, setRecordError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    async function refreshRegistrationStates() {
+      const {data, error} = await supabase.rpc('list_pedagogical_registration_states');
+      if (!active) return;
+      setRecordError(!!error);
+      if (!error) setRecordStates(data ?? []);
+    }
+    void refreshRegistrationStates();
+    const timer = window.setInterval(() => { void refreshRegistrationStates(); }, 60000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
   const [googleCalendars, setGoogleCalendars] = useState<any[]>([]);
   const [accessCounts, setAccessCounts] = useState<Record<string, number>>({});
   const [calendarSettings, setCalendarSettings] = useState(initialCalendarSettings);
@@ -511,6 +527,8 @@ export const TeacherScheduling = () => {
       session.status === "scheduled" &&
       new Date(session.starts_at).getTime() >= Date.now(),
   );
+
+  const filteredRecords = recordStates.filter(record => record.pending === (recordFilter === 'pending'));
 
   const pastEvents = sessions.filter(
     (session) =>
@@ -1156,42 +1174,11 @@ export const TeacherScheduling = () => {
     }
   };
 
-  const updateSessionStatus = async (
-    session: any,
-    status: "completed" | "cancelled",
-  ) => {
-    if (status === "cancelled") {
-      if (session.recurrence_group_id && typeof session.recurrence_index === "number") {
-        setCancellationTarget(session);
-      } else {
-        await cancelLesson(session.id, "single");
-      }
-
-      return;
-    }
-
-    setPendingLessonActions((count) => count + 1);
-    try {
-      const updates =
-        {
-          status,
-          completed_at: new Date().toISOString(),
-          completed_by: currentUserId || null,
-          updated_at: new Date().toISOString(),
-        };
-
-      const { error } = await supabase
-        .from("scheduled_lessons")
-        .update(updates)
-        .eq("id", session.id);
-
-      if (error) {
-        alert(error.message);
-      } else {
-        await fetchSchedulingData();
-      }
-    } finally {
-      setPendingLessonActions((count) => count - 1);
+  const updateSessionStatus = async (session: any) => {
+    if (session.recurrence_group_id && typeof session.recurrence_index === 'number') {
+      setCancellationTarget(session);
+    } else {
+      await cancelLesson(session.id, 'single');
     }
   };
 
@@ -1628,6 +1615,33 @@ export const TeacherScheduling = () => {
                   ))
                 )}
               </div>
+            </section>
+
+            <section className="rounded-[2rem] bg-surface p-5 ring-1 ring-white/10">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-bold text-white">Registros pedagógicos</h2>
+                <label className="text-sm text-white/80">Exibir
+                  <select className="ml-2 rounded-lg bg-gray-900 p-2" value={recordFilter}
+                    onChange={event => setRecordFilter(event.target.value)}>
+                    <option value="pending">Pendentes de registro</option>
+                    <option value="finished">Registros anteriores</option>
+                  </select>
+                </label>
+              </div>
+              {recordError && <p role="alert" className="mt-3 text-red-200">Não foi possível carregar os registros pedagógicos.</p>}
+              {!recordError && (filteredRecords.length ? <ul className="mt-4 space-y-3">
+                {filteredRecords.map(record => <li key={record.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-background/50 p-3">
+                  <div>
+                    <p className="font-semibold text-white">{record.title} · {record.student || 'Aluno'}</p>
+                    <p className="text-sm text-white/75">{formatSessionRange(record.startsAt, record.endsAt)} · {
+                      record.pending ? 'Pendente de registro pedagógico'
+                      : record.status === 'not_held' ? 'Encerramento administrativo' : 'Realização registrada'}</p>
+                  </div>
+                  <button type="button" className="btn-secondary" onClick={() => navigate(`/sala/aula/${record.id}`)}>
+                    {record.pending ? 'Abrir ficha' : 'Consultar ficha'}
+                  </button>
+                </li>)}
+              </ul> : <p className="mt-3 text-sm text-white/75">Nenhum registro neste filtro.</p>)}
             </section>
 
             <HistoryPreviewSection
@@ -2727,7 +2741,7 @@ const SessionCard = ({
   session: any;
   studentNameMap: Record<string, string>;
   accessCounts: Record<string, number>;
-  onUpdateStatus: (session: any, status: "completed" | "cancelled") => void;
+  onUpdateStatus: (session: any) => void;
   onReschedule: (session: any) => void;
   onOpenRoom: (session: any) => void;
   past?: boolean;
@@ -2827,14 +2841,8 @@ const SessionCard = ({
               icon={<RescheduleIcon />}
             />
             <IconActionButton
-              title="Concluir"
-              onClick={() => onUpdateStatus(session, "completed")}
-              tone="success"
-              icon={<CheckIcon />}
-            />
-            <IconActionButton
               title="Cancelar"
-              onClick={() => onUpdateStatus(session, "cancelled")}
+              onClick={() => onUpdateStatus(session)}
               tone="danger"
               icon={<CancelIcon />}
             />
@@ -2907,12 +2915,6 @@ const RescheduleIcon = () => (
   </svg>
 );
 
-const CheckIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current" strokeWidth="2">
-    <path d="M5 12l5 5L20 7" />
-  </svg>
-);
-
 const CancelIcon = () => (
   <svg viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current" strokeWidth="2">
     <circle cx="12" cy="12" r="9" />
@@ -2940,7 +2942,7 @@ const GroupedSessionBlock = ({
   sessions: any[];
   studentNameMap: Record<string, string>;
   accessCounts: Record<string, number>;
-  onUpdateStatus: (session: any, status: "completed" | "cancelled") => void;
+  onUpdateStatus: (session: any) => void;
   onReschedule: (session: any) => void;
   onOpenRoom: (session: any) => void;
 }) => (
@@ -2984,7 +2986,7 @@ const HistoryPreviewSection = ({
   cancelledSessions: any[];
   studentNameMap: Record<string, string>;
   accessCounts: Record<string, number>;
-  onUpdateStatus: (session: any, status: "completed" | "cancelled") => void;
+  onUpdateStatus: (session: any) => void;
   onReschedule: (session: any) => void;
   onOpenRoom: (session: any) => void;
 }) => {
@@ -3047,7 +3049,7 @@ const SessionList = ({
   sessions: any[];
   studentNameMap: Record<string, string>;
   accessCounts: Record<string, number>;
-  onUpdateStatus: (session: any, status: "completed" | "cancelled") => void;
+  onUpdateStatus: (session: any) => void;
   onReschedule: (session: any) => void;
   onOpenRoom: (session: any) => void;
   past?: boolean;

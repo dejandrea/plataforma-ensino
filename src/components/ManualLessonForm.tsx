@@ -47,7 +47,7 @@ export const ManualLessonForm = ({ students, teachers, onSaved, onCancel }: {
   return (
     <form onSubmit={save} className="mt-5 space-y-4 rounded-2xl bg-background p-5 ring-1 ring-white/10">
       <h3 className="text-xl font-bold">Registrar aula realizada</h3>
-      <p className="text-sm text-brand-200">A aula será concluída e incluída no histórico e no financeiro. Horários de Brasília/Bahia (UTC−3).</p>
+      <p className="text-sm text-brand-200">Após salvar, preencha e confirme a ficha pedagógica na sala da sessão. Horários de Brasília/Bahia (UTC−3).</p>
       <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
         <label className="grid gap-2 text-sm">Aluno<select className="input" required value={form.studentId} onChange={(event) => patch("studentId", event.target.value)}><option value="">Selecione</option>{students.map((student) => <option key={student.id} value={student.id}>{student.full_name}</option>)}</select></label>
         <label className="grid gap-2 text-sm">Professora responsável<select className="input" required value={form.teacherId} onChange={(event) => patch("teacherId", event.target.value)}><option value="">Selecione</option>{teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.fullName}</option>)}</select></label>

@@ -27,7 +27,11 @@ export async function createLearningBrowser(t, {teacher = false,officialXp = fal
   let lessonPipeline;
   if(lessonPackages){await (await import('./lesson-package-db.mjs')).prepareLessonPackages(database);lessonPipeline=(await import('./lesson-package-runtime.mjs')).lessonPackagePipeline(database,presentationPipeline);}
   if(curriculumMatrix) await (await import('./curriculum-matrix-db.mjs')).prepareCurriculumMatrix(database);
-  if(pedagogicalMeetings) await db.exec(readSql(learningMigration('_pedagogical_meetings.sql')));
+  if (pedagogicalMeetings) {
+    await db.exec(readSql(learningMigration('_pedagogical_meetings.sql')));
+    await db.exec('alter table public.scheduled_lessons add column if not exists completed_at timestamptz, add column if not exists completed_by uuid');
+    await db.exec(readSql(learningMigration('_manual_pedagogical_completion.sql')));
+  }
   if(individualRelease) await db.exec(readSql(learningMigration('_individual_curriculum_release.sql')));
   let loseQuizResponse = false;
   let identity = 'student';
@@ -105,6 +109,13 @@ export async function createLearningBrowser(t, {teacher = false,officialXp = fal
       const url=new URL(req.url,'http://localhost');const path=url.pathname.slice('/storage/v1/object/sign/web-presentations/'.length);const signed=signedPresentationFiles.get(url.searchParams.get('token'));const object=presentationPipeline.objects.get(path);
       if(signed?.path!==path||signed.expires<Date.now()||!object){res.writeHead(403);res.end();return;}
       res.writeHead(200,{'Content-Type':object.mime});res.end(object.bytes);return;
+    }
+    if (pedagogicalMeetings && req.method === 'GET' && req.url?.startsWith('/rest/v1/technologies?')
+      && req.headers.authorization === 'Bearer test-local-public-key') {
+      const catalog = await query('select id,name from public.technologies order by name');
+      res.writeHead(200,{'content-type':'application/json'});
+      res.end(JSON.stringify(catalog.rows));
+      return;
     }
     const name = req.url?.split('/').at(-1);
     if (req.method!=='POST' || !Object.hasOwn(rpcArguments,name) || req.headers.authorization!=='Bearer test-local-public-key') {
