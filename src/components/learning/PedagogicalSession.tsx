@@ -36,6 +36,8 @@ type SessionData = {
     draft?: PedagogicalRecord;
     confirmation?: Confirmation;
     priorConfirmations?: Confirmation[];
+    legacyRealizations?: RecordData[];
+    legacyDrafts?: PedagogicalRecord[];
     title?: string;
     enrolledAt?: string;
     student?: string;
@@ -187,11 +189,19 @@ export function PedagogicalSession({sessionId, staff, canRecord, onConfirmed}: {
       {link.confirmation && <ConfirmedPedagogicalRecord confirmation={link.confirmation}/>}
       {link.priorConfirmations?.map((confirmation, index) =>
         <ConfirmedPedagogicalRecord key={`${confirmation.confirmedAt}-${index}`} confirmation={confirmation} previous/>)}
-      {realization && !link.confirmation && <p>Registro histórico · {realization.minutes} min · {realization.status === 'held' ? 'Realizada' : 'Não realizada'}</p>}
-      {canRecord && link.sessionStatus !== 'cancelled' && <details>
-        <summary>{realization ? 'Consultar ou corrigir ficha pedagógica' : 'Registro pedagógico pendente'}</summary>
+      {realization && !link.confirmation && <ConfirmedPedagogicalRecord title="Registro histórico"
+        confirmation={{fields:{...realization,attendance:realization.present ? 'present' : 'unverified',achieved:realization.completed}}}/>}
+      {link.legacyRealizations?.map((entry,index) => <ConfirmedPedagogicalRecord key={index} title="Realização anterior"
+        confirmation={{fields:{...entry,attendance:entry.present ? 'present' : 'unverified',achieved:entry.completed}}}/>)}
+      {link.draft && link.draft.format !== 'compact_v1' && <ConfirmedPedagogicalRecord title="Rascunho no formato anterior"
+        confirmation={{fields:link.draft}}/>}
+      {link.legacyDrafts?.map((fields,index) => <ConfirmedPedagogicalRecord key={index} title="Rascunho histórico"
+        confirmation={{fields}}/>)}
+      {canRecord && <details>
+        <summary>{realization ? 'Consultar ou corrigir ficha pedagógica' : link.sessionStatus === 'cancelled' ? 'Registrar cancelamento' : 'Registro pedagógico pendente'}</summary>
         <PedagogicalRecordForm key={JSON.stringify(link.draft ?? link.confirmation ?? realization)}
-          initial={link.draft ?? (link.confirmation ? {...link.confirmation.fields,correctionReason:''} : undefined)}
+          initial={link.draft ?? (link.confirmation ? {...link.confirmation.fields,correctionReason:''} : realization ?? undefined)}
+          cancelled={link.sessionStatus === 'cancelled'}
           allowTechnology={!current && link.sessionTrack === 'mentoring'} historicalTechnology={link.confirmation?.technology}
           competencies={current?.competencies ?? []} correction={!!realization} busy={busy}
           onSave={record => save('record_pedagogical_session', {p_record:record},

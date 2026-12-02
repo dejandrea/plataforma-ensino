@@ -147,4 +147,57 @@ test('elapsed sessions require an authorized and audited pedagogical confirmatio
   assert.equal((await get('teacher',session)).link.confirmation.fields.minutes,38);
   await d.query('delete from scheduled_lessons where id=$1',[historical]);
   assert.equal((await journey()).synchronous,22);
+
+  await write('teacher',manualId,'draft',{priorKnowledge:'Texto livre do rascunho antigo'});
+  const legacyFields= (await get('teacher',mentorship)).link.priorConfirmations[0].fields;
+  await d.db.exec(readSql(learningMigration('_compact_pedagogical_record.sql')));
+  assert.deepEqual((await get('teacher',mentorship)).link.priorConfirmations[0].fields,legacyFields);
+  await write('teacher',manualId,'draft',{format:'compact_v1'});
+  assert.equal((await get('teacher',manualId)).link.legacyDrafts[0].priorKnowledge,'Texto livre do rascunho antigo');
+  assert.doesNotMatch(JSON.stringify(await get('student',manualId)),/rascunho antigo/);
+  const newSession=id(990);
+  const newAbsence=id(991);
+  await d.db.transaction(async tr => {
+    await tr.exec("set local role service_role; select set_config('bitaria.calendar_import','on',true)");
+    await tr.query(`insert into scheduled_lessons(id,teacher_id,student_id,session_track,status,starts_at,ends_at)
+      values($1,$3,$4,'course','scheduled',now()-interval '14 hours',now()-interval '13 hours'),
+            ($2,$3,$4,'mentoring','scheduled',now()-interval '16 hours',now()-interval '15 hours')`,
+      [newSession,newAbsence,teacher,student]);
+  });
+  await call('teacher','set_pedagogical_session_link',newSession,meeting);
+  const compact={format:'compact_v1',status:'held',minutes:45,priorKnowledge:'partial',route:'combined',missionStatus:'completed',
+    autonomy:'independent',recommendation:'consolidation',difficulties:['logic'],interventions:['none'],
+    competencies:{'Competência de versão posterior':'minimum'},privateNotes:'Observação privada compacta'};
+  await write('teacher',newSession,'draft',{format:'compact_v1',status:'held'});
+  assert.deepEqual((await get('teacher',newSession)).link.draft,{format:'compact_v1',status:'held'});
+  await assert.rejects(write('teacher',newSession,'confirm',{format:'compact_v1',status:'held'},true),/Complete/);
+  await assert.rejects(write('teacher',newSession,'confirm',{...compact,difficulties:['none','logic']},true),/separadamente/);
+  await assert.rejects(write('teacher',newSession,'draft',{...compact,interventions:['none','unobserved']}),/separadamente/);
+  await assert.rejects(write('teacher',newSession,'confirm',{...compact,competencies:{}},true),/competências/);
+  await assert.rejects(write('teacher',newSession,'confirm',{...compact,achieved:true},true),/Consolidação/);
+  await assert.rejects(write('student',newSession,'confirm',compact,true),/indisponível/);
+  await assert.rejects(write('stranger',newSession,'draft',compact),/indisponível/);
+  await assert.rejects(write('teacher',newSession,'confirm',compact),/explicitamente/);
+  await write('teacher',newSession,'confirm',compact,true);
+  await write('teacher',newSession,'confirm',compact,true);
+  assert.deepEqual(await call('student','recognized_synchronous_minutes',[newSession]),{[newSession]:45});
+  assert.equal((await get('teacher',newSession)).link.record.completed,false);
+  assert.doesNotMatch(JSON.stringify(await get('student',newSession)),/Observação privada compacta|priorKnowledge/);
+  for (const recommendation of ['progression','expansion']) {
+    const revised={...compact,recommendation,correctionReason:'Revisão da professora'};
+    await assert.rejects(write('teacher',newSession,'confirm',revised,true),/evidências/);
+    await write('admin',newSession,'confirm',{...revised,achieved:true},true);
+    assert.equal((await get('teacher',newSession)).link.record.completed,true);
+  }
+  assert.equal((await get('teacher',newSession)).link.priorConfirmations.length,2);
+  await write('teacher',newAbsence,'confirm',{format:'compact_v1',status:'absent'},true);
+  await assert.rejects(write('teacher',cancelled,'confirm',{format:'compact_v1',status:'absent'},true),/já cancelada/);
+  await write('teacher',cancelled,'confirm',{format:'compact_v1',status:'cancelled'},true);
+  assert.deepEqual(await call('student','recognized_synchronous_minutes',[newAbsence,cancelled]),{});
+  assert.equal((await get('teacher',cancelled)).link.record.minutes,0);
+  const mentoring={...compact,competencies:{},technologyId:technology.id,correctionReason:'Retificação da ficha anterior'};
+  await write('admin',mentorship,'confirm',mentoring,true);
+  assert.equal((await call('teacher','mentoring_technology_hours',student))[0].minutes,45);
+  assert.deepEqual((await get('teacher',mentorship)).link.priorConfirmations.find(item=>item.fields.minutes===41).fields,legacyFields);
+
 });

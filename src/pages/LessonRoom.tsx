@@ -260,7 +260,7 @@ export const LessonRoom = () => {
         </header>
 
         {lesson.student_id && <PedagogicalSession key={lesson.id} sessionId={lesson.id} staff={isTeacherView}
-          canRecord={lesson.status !== "cancelled" && Date.parse(lesson.ends_at) <= now}
+          canRecord={lesson.status === "cancelled" || Date.parse(lesson.ends_at) <= now}
           onConfirmed={() => fetchRoomData(true)} />}
 
         {isTeacherView && lesson.session_track === "course" && lesson.student_id && (

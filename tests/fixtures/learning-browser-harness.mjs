@@ -29,8 +29,9 @@ export async function createLearningBrowser(t, {teacher = false,officialXp = fal
   if(curriculumMatrix) await (await import('./curriculum-matrix-db.mjs')).prepareCurriculumMatrix(database);
   if (pedagogicalMeetings) {
     await db.exec(readSql(learningMigration('_pedagogical_meetings.sql')));
-    await db.exec('alter table public.scheduled_lessons add column if not exists completed_at timestamptz, add column if not exists completed_by uuid');
+    await db.exec('alter table public.scheduled_lessons add column if not exists completed_at timestamptz, add column if not exists completed_by uuid, add column if not exists calendar_provider text, add column if not exists created_by uuid');
     await db.exec(readSql(learningMigration('_manual_pedagogical_completion.sql')));
+    await db.exec(readSql(learningMigration('_compact_pedagogical_record.sql')));
   }
   if(individualRelease) await db.exec(readSql(learningMigration('_individual_curriculum_release.sql')));
   let loseQuizResponse = false;
