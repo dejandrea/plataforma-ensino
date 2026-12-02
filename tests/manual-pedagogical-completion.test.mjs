@@ -164,7 +164,15 @@ test('elapsed sessions require an authorized and audited pedagogical confirmatio
             ($2,$3,$4,'mentoring','scheduled',now()-interval '16 hours',now()-interval '15 hours')`,
       [newSession,newAbsence,teacher,student]);
   });
+  await d.db.exec(readSql(learningMigration('_sync_pedagogical_session_title.sql')));
+  await assert.rejects(call('student','set_pedagogical_session_link',newSession,meeting),/indisponível/);
   await call('teacher','set_pedagogical_session_link',newSession,meeting);
+  const renamed=(await d.query('select title,title_customized from scheduled_lessons where id=$1',[newSession])).rows[0];
+  assert.deepEqual(renamed,{title:document.meetings[0].title,title_customized:true});
+  await d.query("update scheduled_lessons set calendar_provider='google_calendar',calendar_event_id='renamed-session' where id=$1",[newSession]);
+  const scheduled=(await d.query('select starts_at,ends_at from scheduled_lessons where id=$1',[newSession])).rows[0];
+  await googleImport('renamed-session',{title:'Título antigo da agenda',...scheduled});
+  assert.deepEqual((await d.query('select title,title_customized from scheduled_lessons where id=$1',[newSession])).rows[0],renamed);
   const compact={format:'compact_v1',status:'held',minutes:45,priorKnowledge:'partial',route:'combined',missionStatus:'completed',
     autonomy:'independent',recommendation:'consolidation',difficulties:['logic'],interventions:['none'],
     competencies:{'Competência de versão posterior':'minimum'},privateNotes:'Observação privada compacta'};

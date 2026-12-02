@@ -261,7 +261,7 @@ export const LessonRoom = () => {
 
         {lesson.student_id && <PedagogicalSession key={lesson.id} sessionId={lesson.id} staff={isTeacherView}
           canRecord={lesson.status === "cancelled" || Date.parse(lesson.ends_at) <= now}
-          onConfirmed={() => fetchRoomData(true)} />}
+          onSessionChanged={() => fetchRoomData(true)} />}
 
         {isTeacherView && lesson.session_track === "course" && lesson.student_id && (
           <TeacherLearningPanel scheduledLessonId={lesson.id} meetingStatus={lesson.status} />

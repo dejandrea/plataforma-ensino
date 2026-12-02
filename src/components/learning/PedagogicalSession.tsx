@@ -78,7 +78,7 @@ function Materials({title, values}: {title: string; values?: Material[]}) {
   </section>;
 }
 
-export function PedagogicalSession({sessionId, staff, canRecord, onConfirmed}: {sessionId: string; staff: boolean; canRecord: boolean; onConfirmed?: () => Promise<void>}) {
+export function PedagogicalSession({sessionId, staff, canRecord, onSessionChanged}: {sessionId: string; staff: boolean; canRecord: boolean; onSessionChanged?: () => Promise<void>}) {
   const [data, setData] = useState<SessionData>();
   const [course, setCourse] = useState('');
   const [meeting, setMeeting] = useState('');
@@ -101,7 +101,10 @@ export function PedagogicalSession({sessionId, staff, canRecord, onConfirmed}: {
       await call(name, {p_session: sessionId, ...args});
       await load();
       setNotice(message);
-      if (name === 'record_pedagogical_session' && (args.p_record as {action: string}).action === 'confirm') await onConfirmed?.();
+      if (name === 'set_pedagogical_session_link' ||
+          (name === 'record_pedagogical_session' && (args.p_record as {action: string}).action === 'confirm')) {
+        await onSessionChanged?.();
+      }
     } catch (reason) {
       setError((reason as {message?: string}).message ?? 'Falha ao salvar.');
     } finally {
