@@ -1,6 +1,6 @@
 import {PedagogicalSession} from "../components/learning/PedagogicalSession";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import TeacherLearningPanel from "../components/learning/TeacherLearningPanel";
 import ProjectReviewPanel from "../components/learning/ProjectReviewPanel";
@@ -31,6 +31,7 @@ const canAccessRoom = (lesson: { meet_link?: string | null; starts_at: string })
 export const LessonRoom = () => {
   const { lessonId } = useParams<{ lessonId: string }>();
   const navigate = useNavigate();
+  const {state} = useLocation();
   const now=useLessonClock();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -126,11 +127,10 @@ export const LessonRoom = () => {
     if (lessonId) void fetchRoomData();
   }, [lessonId, fetchRoomData]);
 
-  const backTarget = currentUser?.role === "student" ? "/minhas-aulas" : "/agendamentos";
-  const backLabel =
-    currentUser?.role === "student"
-      ? "Voltar para minhas aulas"
-      : "Voltar para agendamentos";
+  const backTarget = currentUser?.role === "student" ? "/minhas-aulas"
+    : state?.fromAttendance === true ? "/relatorios?tab=attendance" : "/agendamentos";
+  const backLabel = currentUser?.role === "student" ? "Voltar para minhas aulas"
+    : state?.fromAttendance === true ? "Voltar para Presença" : "Voltar para agendamentos";
   const canOpenMeet = lesson ? canAccessRoom(lesson) : false;
   const canParticipantJoin=Boolean(lesson&&(currentUser?.role==='student'?canEnterLesson(lesson,now):canOpenMeet));
   const roomReleaseTime = lesson ? getRoomReleaseTime(lesson.starts_at) : null;

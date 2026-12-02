@@ -61,6 +61,71 @@ const reportSelectStyle = {
   color: "#ffffff",
 };
 
+function currentMonthPeriod() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const prefix = `${now.getFullYear()}-${month}`;
+  return {periodStart: `${prefix}-01`, periodEnd: `${prefix}-${lastDay}`};
+}
+
+function isInPeriod(startsAt: string, periodStart: string, periodEnd: string) {
+  const timestamp = Date.parse(startsAt);
+  return (!periodStart || timestamp >= Date.parse(`${periodStart}T00:00:00`))
+    && (!periodEnd || timestamp <= Date.parse(`${periodEnd}T23:59:59.999`));
+}
+
+function PedagogicalRegistrationList({periodStart, periodEnd}: {periodStart: string; periodEnd: string}) {
+  const [recordStates, setRecordStates] = useState<{id: string; pending: boolean; status: string | null; title: string;
+    startsAt: string; endsAt: string; student: string | null}[]>();
+  const [recordFilter, setRecordFilter] = useState('pending');
+  const [recordError, setRecordError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    async function refreshRegistrationStates() {
+      const {data, error} = await supabase.rpc('list_pedagogical_registration_states');
+      if (!active) return;
+      setRecordError(!!error);
+      if (!error) setRecordStates(data ?? []);
+    }
+    void refreshRegistrationStates();
+    const timer = window.setInterval(() => { void refreshRegistrationStates(); }, 60000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+  const filteredRecords = (recordStates ?? []).filter(record => record.pending === (recordFilter === 'pending')
+    && isInPeriod(record.startsAt, periodStart, periodEnd));
+
+  return (
+    <section className="mt-6 rounded-[2rem] bg-background/50 p-5 ring-1 ring-white/10">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-lg font-bold text-white">Registros pedagógicos</h3>
+        <label className="text-sm text-white/80">Exibir
+          <select className="ml-2 rounded-lg bg-gray-900 p-2" value={recordFilter}
+            onChange={event => setRecordFilter(event.target.value)}>
+            <option value="pending">Pendentes de registro</option>
+            <option value="finished">Registros anteriores</option>
+          </select>
+        </label>
+      </div>
+      {recordError && <p role="alert" className="mt-3 text-red-200">Não foi possível carregar os registros pedagógicos.</p>}
+      {!recordError && recordStates === undefined && <p role="status" className="mt-3 text-sm text-white/75">Carregando registros…</p>}
+      {!recordError && recordStates !== undefined && (filteredRecords.length ? <ul className="mt-4 space-y-3">
+        {filteredRecords.map(record => <li key={record.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-background/50 p-3">
+          <div>
+            <p className="font-semibold text-white">{record.title} · {record.student || 'Aluno'}</p>
+            <p className="text-sm text-white/75">{formatSessionRange(record.startsAt, record.endsAt)} · {
+              record.pending ? 'Pendente de registro pedagógico'
+              : record.status === 'not_held' ? 'Encerramento administrativo' : 'Realização registrada'}</p>
+          </div>
+          <Link className="btn-secondary" to={`/sala/aula/${record.id}`} state={{fromAttendance: true}}>
+            {record.pending ? 'Abrir ficha' : 'Consultar ficha'}
+          </Link>
+        </li>)}
+      </ul> : <p className="mt-3 text-sm text-white/75">Nenhum registro neste filtro.</p>)}
+    </section>
+  );
+}
+
 export const TeacherReports = ({ financialOnly = false }: { financialOnly?: boolean }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
@@ -88,8 +153,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
   const [accessCounts, setAccessCounts] = useState<Record<string, number>>({});
   const [selectedStudentId, setSelectedStudentId] = useState("all");
   const [selectedTeacherId, setSelectedTeacherId] = useState("all");
-  const [periodStart, setPeriodStart] = useState("");
-  const [periodEnd, setPeriodEnd] = useState("");
+  const [{periodStart, periodEnd}, setPeriod] = useState(currentMonthPeriod);
   const [historyStatusFilter, setHistoryStatusFilter] = useState<
     "all" | "completed" | "cancelled"
   >("all");
@@ -287,9 +351,6 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
   );
 
   const filteredSessions = useMemo(() => {
-    const startBoundary = periodStart ? new Date(`${periodStart}T00:00:00`).getTime() : null;
-    const endBoundary = periodEnd ? new Date(`${periodEnd}T23:59:59.999`).getTime() : null;
-
     return sessions.filter((session) => {
       if (selectedStudentId !== "all" && session.student_id !== selectedStudentId) {
         return false;
@@ -299,17 +360,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
         return false;
       }
 
-      const sessionStart = new Date(session.starts_at).getTime();
-
-      if (startBoundary != null && sessionStart < startBoundary) {
-        return false;
-      }
-
-      if (endBoundary != null && sessionStart > endBoundary) {
-        return false;
-      }
-
-      return true;
+      return isInPeriod(session.starts_at, periodStart, periodEnd);
     });
   }, [periodEnd, periodStart, selectedStudentId, selectedTeacherId, sessions]);
 
@@ -449,8 +500,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
   const resetFilters = () => {
     setSelectedStudentId("all");
     setSelectedTeacherId("all");
-    setPeriodStart("");
-    setPeriodEnd("");
+    setPeriod(currentMonthPeriod());
     setHistoryStatusFilter("all");
     setAttendanceStatusFilter('completed');
   };
@@ -592,12 +642,12 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
 
                 <label className="grid min-w-[12rem] flex-1 gap-2 text-sm text-white/70">
                   <span className="text-[11px] font-black uppercase tracking-[0.18em] text-white/35">
-                    Inicio
+                    Início
                   </span>
                   <input
                     type="date"
                     value={periodStart}
-                    onChange={(event) => setPeriodStart(event.target.value)}
+                    onChange={event => setPeriod({periodEnd, periodStart: event.target.value})}
                     className="rounded-2xl border border-white/10 bg-surface px-4 py-3 text-white outline-none transition focus:border-brand-pink/50"
                   />
                 </label>
@@ -609,7 +659,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
                   <input
                     type="date"
                     value={periodEnd}
-                    onChange={(event) => setPeriodEnd(event.target.value)}
+                    onChange={event => setPeriod({periodStart, periodEnd: event.target.value})}
                     className="rounded-2xl border border-white/10 bg-surface px-4 py-3 text-white outline-none transition focus:border-brand-pink/50"
                   />
                 </label>
@@ -706,7 +756,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
                 {!showManualLessonForm && <button type="button" className="btn-primary" onClick={() => { setShowManualLessonForm(true); }}>Inserir aula manualmente</button>}
                 {showManualLessonForm && <ManualLessonForm students={studentOptions} teachers={teacherOptions} onCancel={() => setShowManualLessonForm(false)} onSaved={lesson => {
                   setShowManualLessonForm(false);
-                  navigate(`/sala/aula/${lesson.id}`);
+                  navigate(`/sala/aula/${lesson.id}`, {state: {fromAttendance: true}});
                 }} />}
               </div>
             )}
@@ -921,6 +971,8 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
               Presença e acompanhamento das aulas
             </h2>
 
+            <PedagogicalRegistrationList periodStart={periodStart} periodEnd={periodEnd} />
+
             <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {attendanceSummary.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-white/15 p-5 text-sm text-white/45">
@@ -963,7 +1015,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
                       )}
 
               <div className="flex flex-wrap gap-2 border-t border-white/10 pt-3">
-                <Link className="btn-secondary" to={`/sala/aula/${item.session.id}`}>Consultar ficha</Link>
+                <Link className="btn-secondary" to={`/sala/aula/${item.session.id}`} state={{fromAttendance: true}}>Consultar ficha</Link>
                 {item.session.status === "completed" && <button
                   type="button" className="btn-secondary text-rose-200"
                   disabled={updatingSessionId !== null || savingTitle}
