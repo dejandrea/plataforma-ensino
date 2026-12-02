@@ -75,56 +75,8 @@ function isInPeriod(startsAt: string, periodStart: string, periodEnd: string) {
     && (!periodEnd || timestamp <= Date.parse(`${periodEnd}T23:59:59.999`));
 }
 
-function PedagogicalRegistrationList({periodStart, periodEnd}: {periodStart: string; periodEnd: string}) {
-  const [recordStates, setRecordStates] = useState<{id: string; pending: boolean; status: string | null; title: string;
-    startsAt: string; endsAt: string; student: string | null}[]>();
-  const [recordFilter, setRecordFilter] = useState('pending');
-  const [recordError, setRecordError] = useState(false);
-  useEffect(() => {
-    let active = true;
-    async function refreshRegistrationStates() {
-      const {data, error} = await supabase.rpc('list_pedagogical_registration_states');
-      if (!active) return;
-      setRecordError(!!error);
-      if (!error) setRecordStates(data ?? []);
-    }
-    void refreshRegistrationStates();
-    const timer = window.setInterval(() => { void refreshRegistrationStates(); }, 60000);
-    return () => { active = false; window.clearInterval(timer); };
-  }, []);
-  const filteredRecords = (recordStates ?? []).filter(record => record.pending === (recordFilter === 'pending')
-    && isInPeriod(record.startsAt, periodStart, periodEnd));
-
-  return (
-    <section className="mt-6 rounded-[2rem] bg-background/50 p-5 ring-1 ring-white/10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-lg font-bold text-white">Registros pedagógicos</h3>
-        <label className="text-sm text-white/80">Exibir
-          <select className="ml-2 rounded-lg bg-gray-900 p-2" value={recordFilter}
-            onChange={event => setRecordFilter(event.target.value)}>
-            <option value="pending">Pendentes de registro</option>
-            <option value="finished">Registros anteriores</option>
-          </select>
-        </label>
-      </div>
-      {recordError && <p role="alert" className="mt-3 text-red-200">Não foi possível carregar os registros pedagógicos.</p>}
-      {!recordError && recordStates === undefined && <p role="status" className="mt-3 text-sm text-white/75">Carregando registros…</p>}
-      {!recordError && recordStates !== undefined && (filteredRecords.length ? <ul className="mt-4 space-y-3">
-        {filteredRecords.map(record => <li key={record.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-background/50 p-3">
-          <div>
-            <p className="font-semibold text-white">{record.title} · {record.student || 'Aluno'}</p>
-            <p className="text-sm text-white/75">{formatSessionRange(record.startsAt, record.endsAt)} · {
-              record.pending ? 'Pendente de registro pedagógico'
-              : record.status === 'not_held' ? 'Encerramento administrativo' : 'Realização registrada'}</p>
-          </div>
-          <Link className="btn-secondary" to={`/sala/aula/${record.id}`} state={{fromAttendance: true}}>
-            {record.pending ? 'Abrir ficha' : 'Consultar ficha'}
-          </Link>
-        </li>)}
-      </ul> : <p className="mt-3 text-sm text-white/75">Nenhum registro neste filtro.</p>)}
-    </section>
-  );
-}
+type AttendanceStatus = 'completed' | 'cancelled' | 'pending';
+type RegistrationState = {id: string; pending: boolean; status: 'held' | 'not_held' | null};
 
 export const TeacherReports = ({ financialOnly = false }: { financialOnly?: boolean }) => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -157,7 +109,37 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
   const [historyStatusFilter, setHistoryStatusFilter] = useState<
     "all" | "completed" | "cancelled"
   >("all");
-  const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<'completed' | 'cancelled'>('completed');
+  const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<AttendanceStatus>('completed');
+  const [registrationStates, setRegistrationStates] = useState<RegistrationState[]>();
+  const [scheduledRegistrationSessions, setScheduledRegistrationSessions] = useState<any[]>([]);
+  const [registrationError, setRegistrationError] = useState(false);
+
+  useEffect(() => {
+    if (activeTab !== 'attendance') return;
+    let active = true;
+    async function refreshRegistrations() {
+      const {data, error} = await supabase.rpc('list_pedagogical_registration_states');
+      if (!active) return;
+      if (error) {
+        setRegistrationError(true);
+        return;
+      }
+      const records = (data ?? []) as RegistrationState[];
+      const batches = [];
+      for (let index = 0; index < records.length; index += 100) {
+        const ids = records.slice(index, index + 100).map(record => record.id);
+        batches.push(supabase.from('scheduled_lessons').select('*').in('id', ids).eq('status', 'scheduled'));
+      }
+      const results = await Promise.all(batches);
+      if (!active) return;
+      setRegistrationError(results.some(result => !!result.error));
+      setRegistrationStates(records);
+      setScheduledRegistrationSessions(results.flatMap(result => result.data ?? []));
+    }
+    void refreshRegistrations();
+    const timer = window.setInterval(() => { void refreshRegistrations(); }, 60000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [activeTab]);
 
   useEffect(() => {
     void fetchReportData();
@@ -420,19 +402,30 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
       .sort((a, b) => b.totalCompleted - a.totalCompleted);
   }, [completedSessions, students]);
 
-  const attendanceSummary = useMemo(
-    () =>
-      filteredSessions.filter(session => session.status === attendanceStatusFilter).map((session) => ({
-        session,
-        studentName: session.student_id
-          ? studentNameMap[session.student_id] || "Aluno"
-          : "Aluno nao vinculado",
-        studentEntered: Boolean(session.student_joined_at),
-        teacherEntered: Boolean(session.teacher_joined_at),
-        started: Boolean(session.started_at),
-      })),
-    [filteredSessions, studentNameMap, attendanceStatusFilter],
-  );
+  const attendanceSummary = useMemo(() => {
+    const records = new Map(registrationStates?.map(record => [record.id, record]));
+    const rows = new Map(scheduledRegistrationSessions.map(session => [session.id, session]));
+    for (const session of sessions) rows.set(session.id, session);
+
+    return Array.from(rows.values()).filter(session => {
+      const record = records.get(session.id);
+      const status = session.status === 'cancelled' ? 'cancelled'
+        : record?.pending ? 'pending'
+        : record?.status === 'not_held' ? 'completed' : session.status;
+      return status === attendanceStatusFilter
+        && (selectedStudentId === 'all' || session.student_id === selectedStudentId)
+        && (selectedTeacherId === 'all' || session.teacher_id === selectedTeacherId)
+        && isInPeriod(session.starts_at, periodStart, periodEnd);
+    }).sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at)).map(session => ({
+      session,
+      administrativeClosure: records.get(session.id)?.status === 'not_held',
+      studentName: studentNameMap[session.student_id] || 'Aluno',
+      studentEntered: Boolean(session.student_joined_at),
+      teacherEntered: Boolean(session.teacher_joined_at),
+      started: Boolean(session.started_at),
+    }));
+  }, [sessions, scheduledRegistrationSessions, registrationStates, attendanceStatusFilter,
+    selectedStudentId, selectedTeacherId, periodStart, periodEnd, studentNameMap]);
 
   const currentStatCards = useMemo(() => {
     if (activeTab === "student_lessons") {
@@ -466,7 +459,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
       ).length;
 
       return [
-        { label: attendanceStatusFilter === 'completed' ? 'Aulas concluidas' : 'Aulas canceladas', value: attendanceSummary.length },
+        { label: attendanceStatusFilter === 'pending' ? 'Aulas pendentes' : attendanceStatusFilter === 'completed' ? 'Aulas concluídas' : 'Aulas canceladas', value: attendanceSummary.length },
         { label: "Inicios registrados", value: startedCount },
         { label: "Entradas completas", value: fullPresenceCount },
       ];
@@ -666,10 +659,11 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
 
                 {activeTab === 'attendance' && <label className="grid min-w-[12rem] flex-1 gap-2 text-sm text-white/70">
                   <span className="text-[11px] font-black uppercase tracking-[0.18em] text-white/35">Status da aula</span>
-                  <select value={attendanceStatusFilter} onChange={event => setAttendanceStatusFilter(event.target.value as 'completed' | 'cancelled')}
+                  <select value={attendanceStatusFilter} onChange={event => setAttendanceStatusFilter(event.target.value as AttendanceStatus)}
                     className={reportSelectClassName} style={reportSelectStyle}>
                     <option value="completed" style={reportSelectStyle}>Concluída</option>
                     <option value="cancelled" style={reportSelectStyle}>Cancelada</option>
+                    <option value="pending" style={reportSelectStyle}>Pendentes</option>
                   </select>
                 </label>}
                 {activeTab === "history" && (
@@ -971,10 +965,12 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
               Presença e acompanhamento das aulas
             </h2>
 
-            <PedagogicalRegistrationList periodStart={periodStart} periodEnd={periodEnd} />
+            {registrationError && <p role="alert" className="mt-3 text-red-200">Não foi possível carregar todos os registros pedagógicos.</p>}
+            {!registrationError && registrationStates === undefined && attendanceStatusFilter !== 'cancelled' &&
+              <p role="status" className="mt-3 text-sm text-white/75">Carregando registros pedagógicos…</p>}
 
             <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {attendanceSummary.length === 0 ? (
+              {!registrationError && registrationStates === undefined && attendanceStatusFilter !== 'cancelled' ? null : attendanceSummary.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-white/15 p-5 text-sm text-white/45">
                   Nenhuma aula com o status selecionado e os filtros atuais.
                 </div>
@@ -985,7 +981,9 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
                     className="rounded-[2rem] bg-surface p-4 ring-1 ring-white/10"
                   >
                     <div className="space-y-3">
-                      <p className="text-xs font-bold text-white/65">{item.session.status === 'completed' ? 'Concluída' : 'Cancelada'}</p>
+                      <p className="text-xs font-bold text-white/65">{attendanceStatusFilter === 'pending' ? 'Pendente de registro pedagógico'
+                        : attendanceStatusFilter === 'cancelled' ? 'Cancelada'
+                        : item.administrativeClosure ? 'Encerramento administrativo' : 'Concluída'}</p>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="rounded-full bg-surface px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-brand-lavender ring-1 ring-white/10">
                           {item.session.session_track === "course"
@@ -1015,7 +1013,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
                       )}
 
               <div className="flex flex-wrap gap-2 border-t border-white/10 pt-3">
-                <Link className="btn-secondary" to={`/sala/aula/${item.session.id}`} state={{fromAttendance: true}}>Consultar ficha</Link>
+                <Link className="btn-secondary" to={`/sala/aula/${item.session.id}`} state={{fromAttendance: true}}>{attendanceStatusFilter === 'pending' ? 'Abrir ficha' : 'Consultar ficha'}</Link>
                 {item.session.status === "completed" && <button
                   type="button" className="btn-secondary text-rose-200"
                   disabled={updatingSessionId !== null || savingTitle}

@@ -2,7 +2,7 @@
 
 A agenda identificava sessões passadas pelo horário, mas não registrava presença ao expirar a janela. Havia dois atalhos para concluir sem ficha. A sala gravava `completed` diretamente e o sincronizador Google marcava eventos passados com aluno como concluídos. O lançamento manual também inseria o registro já concluído. A Central mantinha separadamente uma realização com presença, minutos, resultado e feedback, vinculada à matrícula, com cópia do roteiro e auditoria.
 
-A ficha usa a sala, a verificação de permissões, a auditoria e a contabilização já existentes. Em **Relatórios → Presença**, a seção **Registros pedagógicos** oferece os filtros **Pendentes de registro** e **Registros anteriores**. O estado pendente é calculado com base no fim do horário previsto, na existência de aluno, no status e na ausência de realização. A expiração não muda a agenda, não presume presença e não gera carga horária.
+A ficha usa a sala, a verificação de permissões, a auditoria e a contabilização já existentes. Em **Relatórios → Presença**, use **Status da aula → Pendentes** para abrir as fichas que aguardam registro. A mesma lista respeita os filtros de aluno, professora e período. O estado pendente é calculado com base no fim do horário previsto, na existência de aluno, no status e na ausência de realização. A expiração não muda a agenda, não presume presença e não gera carga horária.
 
 ## Ficha e mentoria
 
