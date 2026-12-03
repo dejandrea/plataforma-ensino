@@ -165,10 +165,17 @@ test('elapsed sessions require an authorized and audited pedagogical confirmatio
       [newSession,newAbsence,teacher,student]);
   });
   await d.db.exec(readSql(learningMigration('_sync_pedagogical_session_title.sql')));
+  await d.db.exec(readSql(learningMigration('_show_pedagogical_meeting_reference.sql')));
+  const title=`LOGICA-01 — ${document.meetings[0].title}`;
+  const options=await call('teacher','get_pedagogical_booking_options',student);
+  assert.equal(options.find(item=>item.courseId===course).meetings[0].displayTitle,title);
+  const formatted=(await d.query(`select private.pedagogical_meeting_display_title(
+    '{"title":"LOG-RAE-05 — Calculadora","raeCode":"log-rae-05"}','log-05') title`)).rows[0];
+  assert.equal(formatted.title,'LOG-RAE-05 — Calculadora');
   await assert.rejects(call('student','set_pedagogical_session_link',newSession,meeting),/indisponível/);
   await call('teacher','set_pedagogical_session_link',newSession,meeting);
   const renamed=(await d.query('select title,title_customized from scheduled_lessons where id=$1',[newSession])).rows[0];
-  assert.deepEqual(renamed,{title:document.meetings[0].title,title_customized:true});
+  assert.deepEqual(renamed,{title,title_customized:true});
   await d.query("update scheduled_lessons set calendar_provider='google_calendar',calendar_event_id='renamed-session' where id=$1",[newSession]);
   const scheduled=(await d.query('select starts_at,ends_at from scheduled_lessons where id=$1',[newSession])).rows[0];
   await googleImport('renamed-session',{title:'Título antigo da agenda',...scheduled});

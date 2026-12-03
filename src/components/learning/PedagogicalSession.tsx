@@ -9,6 +9,7 @@ type Meeting = {
   raeCode?: string;
   competencies?: string[];
   title: string;
+  displayTitle?: string;
   durationMinutes: number;
   objectives?: string[];
   mission?: string;
@@ -138,12 +139,12 @@ export function PedagogicalSession({sessionId, staff, canRecord, onSessionChange
           <select aria-label="Encontro" className={input} value={meeting} disabled={busy || !course} onChange={event => setMeeting(event.target.value)}>
             <option value="">Selecione</option>
             {link && course === link.courseId && !options.some(item => item.id === link.meetingId) &&
-              <option value={link.meetingId}>{current?.title}</option>}
-            {options.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+              <option value={link.meetingId}>{current?.displayTitle ?? current?.title}</option>}
+            {options.map(item => <option key={item.id} value={item.id}>{item.displayTitle ?? item.title}</option>)}
           </select>
         </label>
       </div>
-      {choice && <p>{choice.title} · {choice.durationMinutes} min · {choice.objectives?.join(' · ')}</p>}
+      {choice && <p>{choice.displayTitle ?? choice.title} · {choice.durationMinutes} min · {choice.objectives?.join(' · ')}</p>}
       <button type="button" className={button} disabled={busy || (!!course && !meeting) || (meeting || null) === (link?.meetingId ?? null)}
         onClick={() => void save('set_pedagogical_session_link', {p_meeting: meeting || null}, 'Vínculo atualizado.')}>Salvar vínculo</button>
     </div>}

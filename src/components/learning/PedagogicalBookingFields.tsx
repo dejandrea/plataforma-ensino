@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react';
 import {supabase} from '../../lib/supabaseClient';
 
-type Meeting = {id: string; title: string; durationMinutes: number; objectives?: string[]};
+type Meeting = {id: string; title: string; displayTitle?: string; durationMinutes: number; objectives?: string[]};
 type Enrollment = {courseId: string; title: string; meetings: Meeting[]};
 
 export function PedagogicalBookingFields({studentId, meetingId, onChange, recurring}: {
@@ -45,11 +45,11 @@ export function PedagogicalBookingFields({studentId, meetingId, onChange, recurr
       <label>Encontro
         <select className={field} value={meetingId} disabled={!course} onChange={event => onChange(event.target.value)}>
           <option value="">Selecione um encontro</option>
-          {meetings.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+          {meetings.map(item => <option key={item.id} value={item.id}>{item.displayTitle ?? item.title}</option>)}
         </select>
       </label>
     </div>}
-    {selected && <p>{selected.title} · {selected.durationMinutes} min · {selected.objectives?.join(' · ')}</p>}
+    {selected && <p>{selected.displayTitle ?? selected.title} · {selected.durationMinutes} min · {selected.objectives?.join(' · ')}</p>}
     {recurring && selected && <p>Este vínculo será aplicado à primeira sessão da série.</p>}
   </fieldset>;
 }
