@@ -76,6 +76,14 @@ function isInPeriod(startsAt: string, periodStart: string, periodEnd: string) {
 }
 
 type AttendanceStatus = 'completed' | 'cancelled' | 'pending';
+type AttendanceStatusFilter = AttendanceStatus | 'all';
+
+const attendanceStatusLabels: Record<AttendanceStatusFilter, string> = {
+  all: 'Todas as aulas',
+  completed: 'Aulas concluídas',
+  cancelled: 'Aulas canceladas',
+  pending: 'Aulas pendentes',
+};
 type RegistrationState = {id: string; pending: boolean; status: 'held' | 'not_held' | null};
 
 export const TeacherReports = ({ financialOnly = false }: { financialOnly?: boolean }) => {
@@ -109,7 +117,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
   const [historyStatusFilter, setHistoryStatusFilter] = useState<
     "all" | "completed" | "cancelled"
   >("all");
-  const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<AttendanceStatus>('completed');
+  const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<AttendanceStatusFilter>('all');
   const [registrationStates, setRegistrationStates] = useState<RegistrationState[]>();
   const [scheduledRegistrationSessions, setScheduledRegistrationSessions] = useState<any[]>([]);
   const [registrationError, setRegistrationError] = useState(false);
@@ -407,23 +415,27 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
     const rows = new Map(scheduledRegistrationSessions.map(session => [session.id, session]));
     for (const session of sessions) rows.set(session.id, session);
 
-    return Array.from(rows.values()).filter(session => {
+    return Array.from(rows.values()).flatMap(session => {
       const record = records.get(session.id);
       const status = session.status === 'cancelled' ? 'cancelled'
         : record?.pending ? 'pending'
         : record?.status === 'not_held' ? 'completed' : session.status;
-      return status === attendanceStatusFilter
-        && (selectedStudentId === 'all' || session.student_id === selectedStudentId)
-        && (selectedTeacherId === 'all' || session.teacher_id === selectedTeacherId)
-        && isInPeriod(session.starts_at, periodStart, periodEnd);
-    }).sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at)).map(session => ({
-      session,
-      administrativeClosure: records.get(session.id)?.status === 'not_held',
-      studentName: studentNameMap[session.student_id] || 'Aluno',
-      studentEntered: Boolean(session.student_joined_at),
-      teacherEntered: Boolean(session.teacher_joined_at),
-      started: Boolean(session.started_at),
-    }));
+      if (status !== 'completed' && status !== 'cancelled' && status !== 'pending') return [];
+      if (attendanceStatusFilter !== 'all' && status !== attendanceStatusFilter) return [];
+      if ((selectedStudentId !== 'all' && session.student_id !== selectedStudentId)
+        || (selectedTeacherId !== 'all' && session.teacher_id !== selectedTeacherId)
+        || !isInPeriod(session.starts_at, periodStart, periodEnd)) return [];
+
+      return [{
+        session,
+        status,
+        administrativeClosure: record?.status === 'not_held',
+        studentName: studentNameMap[session.student_id] || 'Aluno',
+        studentEntered: Boolean(session.student_joined_at),
+        teacherEntered: Boolean(session.teacher_joined_at),
+        started: Boolean(session.started_at),
+      }];
+    }).sort((a, b) => Date.parse(b.session.starts_at) - Date.parse(a.session.starts_at));
   }, [sessions, scheduledRegistrationSessions, registrationStates, attendanceStatusFilter,
     selectedStudentId, selectedTeacherId, periodStart, periodEnd, studentNameMap]);
 
@@ -459,7 +471,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
       ).length;
 
       return [
-        { label: attendanceStatusFilter === 'pending' ? 'Aulas pendentes' : attendanceStatusFilter === 'completed' ? 'Aulas concluídas' : 'Aulas canceladas', value: attendanceSummary.length },
+        { label: attendanceStatusLabels[attendanceStatusFilter], value: attendanceSummary.length },
         { label: "Inicios registrados", value: startedCount },
         { label: "Entradas completas", value: fullPresenceCount },
       ];
@@ -495,7 +507,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
     setSelectedTeacherId("all");
     setPeriod(currentMonthPeriod());
     setHistoryStatusFilter("all");
-    setAttendanceStatusFilter('completed');
+    setAttendanceStatusFilter('all');
   };
 
   const handleTabChange = (nextTab: "history" | "student_lessons" | "financial" | "attendance") => {
@@ -659,8 +671,9 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
 
                 {activeTab === 'attendance' && <label className="grid min-w-[12rem] flex-1 gap-2 text-sm text-white/70">
                   <span className="text-[11px] font-black uppercase tracking-[0.18em] text-white/35">Status da aula</span>
-                  <select value={attendanceStatusFilter} onChange={event => setAttendanceStatusFilter(event.target.value as AttendanceStatus)}
+                  <select value={attendanceStatusFilter} onChange={event => setAttendanceStatusFilter(event.target.value as AttendanceStatusFilter)}
                     className={reportSelectClassName} style={reportSelectStyle}>
+                    <option value="all" style={reportSelectStyle}>Todas</option>
                     <option value="completed" style={reportSelectStyle}>Concluída</option>
                     <option value="cancelled" style={reportSelectStyle}>Cancelada</option>
                     <option value="pending" style={reportSelectStyle}>Pendentes</option>
@@ -981,8 +994,8 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
                     className="rounded-[2rem] bg-surface p-4 ring-1 ring-white/10"
                   >
                     <div className="space-y-3">
-                      <p className="text-xs font-bold text-white/65">{attendanceStatusFilter === 'pending' ? 'Pendente de registro pedagógico'
-                        : attendanceStatusFilter === 'cancelled' ? 'Cancelada'
+                      <p className="text-xs font-bold text-white/65">{item.status === 'pending' ? 'Pendente de registro pedagógico'
+                        : item.status === 'cancelled' ? 'Cancelada'
                         : item.administrativeClosure ? 'Encerramento administrativo' : 'Concluída'}</p>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="rounded-full bg-surface px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-brand-lavender ring-1 ring-white/10">
@@ -1013,7 +1026,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
                       )}
 
               <div className="flex flex-wrap gap-2 border-t border-white/10 pt-3">
-                <Link className="btn-secondary" to={`/sala/aula/${item.session.id}`} state={{fromAttendance: true}}>{attendanceStatusFilter === 'pending' ? 'Abrir ficha' : 'Consultar ficha'}</Link>
+                <Link className="btn-secondary" to={`/sala/aula/${item.session.id}`} state={{fromAttendance: true}}>{item.status === 'pending' ? 'Abrir ficha' : 'Consultar ficha'}</Link>
                 {item.session.status === "completed" && <button
                   type="button" className="btn-secondary text-rose-200"
                   disabled={updatingSessionId !== null || savingTitle}

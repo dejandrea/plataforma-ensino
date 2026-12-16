@@ -118,6 +118,24 @@ export async function createLearningBrowser(t, {teacher = false,officialXp = fal
       res.end(JSON.stringify(catalog.rows));
       return;
     }
+    if (pedagogy && req.method==='GET' && req.headers.authorization==='Bearer test-local-public-key') {
+      const url=new URL(req.url,'http://localhost');
+      const viewer=fixtureUsers[identity];
+      let data;
+      if(url.pathname==='/auth/v1/user') data={id:viewer};
+      if(url.pathname==='/rest/v1/profiles'&&url.searchParams.get('id')===`eq.${viewer}`) {
+        data=(await query('select role,is_active from profiles where id=$1',[viewer])).rows[0];
+      }
+      if(url.pathname==='/rest/v1/profiles'&&identity==='admin'&&url.searchParams.get('role')==='eq.student'&&url.searchParams.get('is_active')==='eq.true') {
+        data=(await query("select id,full_name,nickname from profiles where role='student' and is_active order by full_name")).rows;
+      }
+      if(url.pathname==='/rest/v1/teacher_student_relations'&&url.searchParams.get('teacher_id')===`eq.${viewer}`) {
+        data=(await query("select jsonb_build_object('id',p.id,'full_name',p.full_name,'nickname',p.nickname) student from profiles p join teacher_student_relations r on r.student_id=p.id where r.teacher_id=$1 and p.is_active and p.role='student'",[viewer])).rows;
+      }
+      if(data!==undefined) {
+        res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify(data));return;
+      }
+    }
     const name = req.url?.split('/').at(-1);
     if (req.method!=='POST' || !Object.hasOwn(rpcArguments,name) || req.headers.authorization!=='Bearer test-local-public-key') {
       res.writeHead(403); res.end('{}'); return;

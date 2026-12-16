@@ -40,6 +40,8 @@ if(location.pathname.startsWith('/apresentacoes/gerenciada/')){
 } else if(params.get('mode')==='curriculum-cards') {
  createRoot(document.getElementById('root')!).render(<MemoryRouter><CurriculumCards/></MemoryRouter>);
 } else if(params.get('mode')==='pedagogy') {
+ const getUser=supabase.auth.getUser.bind(supabase.auth);
+ supabase.auth.getUser=()=>getUser('test-local-public-key');
  createRoot(document.getElementById('root')!).render(<MemoryRouter initialEntries={[`/acompanhamento-pedagogico${params.get('jornada')?`/alunos/${params.get('jornada')}`:''}?${pedagogyParams}`]}><Routes><Route path="/acompanhamento-pedagogico/*" element={<PedagogicalMonitoring/>}/></Routes></MemoryRouter>);
 } else {
 if(['catalog','navigation','reports'].includes(params.get('mode') ?? '')) supabase.auth.getUser=async()=>({data:{user:{id:'00000000-0000-4000-8000-000000000001'}},error:null}) as Awaited<ReturnType<typeof supabase.auth.getUser>>;
