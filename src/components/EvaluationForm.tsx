@@ -89,7 +89,7 @@ export const EvaluationForm = ({ studentId, moduleId, referenceMonth, onSaved }:
       if (!hasCompleteScores(scores)) throw new Error("Preencha uma nota de 1 a 5 para todos os critérios.");
       await validateTarget();
       const { data, error } = await supabase.functions.invoke("generate-feedback", {
-        body: { scores, teacherComment },
+        body: { scores, teacherComment, studentId },
       });
       if (requestId !== generationId.current) return;
       if (error) throw error;
@@ -190,8 +190,8 @@ export const EvaluationForm = ({ studentId, moduleId, referenceMonth, onSaved }:
         </div>
         <section className="rounded-3xl bg-slate-50 p-5 ring-1 ring-slate-200">
           <label htmlFor="evaluation-comment" className="text-sm font-bold text-slate-800">{typeof feedback?.general === "string" ? "Avaliação geral" : "Comentário da professora"}</label>
-          <p className="mt-2 text-sm text-slate-500">{typeof feedback?.general === "string" ? "Revise o texto gerado. Depois de salvar, a avaliação não poderá ser editada." : "Descreva o desempenho e os próximos passos. A IA usará seu comentário para gerar a avaliação geral."}</p>
-          <textarea id="evaluation-comment" className={inputClass} rows={5} value={feedback?.general ?? teacherComment}
+          <p className="mt-2 text-sm text-slate-500">{typeof feedback?.general === "string" ? "Revise o texto gerado. Depois de salvar, a avaliação não poderá ser editada." : "Descreva o desempenho e os próximos passos sem nomes, contatos ou dados pessoais. Seu comentário será enviado à IA."}</p>
+          <textarea id="evaluation-comment" maxLength={feedback ? undefined : 1500} className={inputClass} rows={5} value={feedback?.general ?? teacherComment}
             onChange={(event) => feedback ? updateFeedback("general", event.target.value) : setTeacherComment(event.target.value)} disabled={isReadOnly || busy} />
           {feedback?.general !== undefined && <p className={`mt-1 text-xs ${characterCount(feedback.general) < 250 || characterCount(feedback.general) > 400 ? "text-rose-600" : "text-slate-500"}`}>{characterCount(feedback.general)}/400 caracteres — mínimo de 250</p>}
         </section>
