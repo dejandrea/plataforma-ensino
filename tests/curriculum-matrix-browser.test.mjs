@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createLearningBrowser} from './fixtures/learning-browser-harness.mjs';
 
-test('curriculum matrix upload, confirmation and round trip on mobile', {timeout: 150000}, async t => {
-  const app = await createLearningBrowser(t, {curriculum: true, flashcards: true, presentations: true, lessonPackages: true, curriculumMatrix: true});
+test('curriculum matrix upload, confirmation and round trip on mobile', {timeout: 240000}, async t => {
+  const app = await createLearningBrowser(t, {curriculum: true, flashcards: true, presentations: true, lessonPackages: true, curriculumMatrix: 'v2'});
   const {page, requests} = app;
   app.setIdentity('admin');
   await page.setViewportSize({width: 390, height: 844});
   page.setDefaultTimeout(60_000);
   await page.goto(app.appUrl + 'tests/fixtures/curriculum-matrix-browser.html', {waitUntil: 'commit', timeout: 60_000});
-  await page.getByRole('button', {name: 'Importar matriz curricular'}).click();
+  await page.getByRole('button', {name: 'Importar matriz curricular'}).click({timeout:120_000});
   const file = page.getByLabel('Arquivo JSON');
   await file.setInputFiles({name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{broken')});
   await page.getByRole('button', {name: 'Validar e gerar prévia'}).click();
@@ -35,6 +35,41 @@ test('curriculum matrix upload, confirmation and round trip on mobile', {timeout
   await file.setInputFiles({name: 'exported.json', mimeType: 'application/json', buffer: exported});
   await page.getByRole('button', {name: 'Validar e gerar prévia'}).click();
   await page.getByText('A matriz já corresponde ao curso.').waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  const doc = JSON.parse(exported);
+  assert.equal(doc.schemaVersion, 2);
+  const downloadJson = async name => {
+    const event = page.waitForEvent('download');
+    await page.getByRole('button', {name}).click();
+    return JSON.parse(await readFile(await (await event).path()));
+  };
+  const catalog = await downloadJson('Exportar catálogo de tecnologias');
+  assert.ok(catalog.technologies.some(item => item.slug === 'html' && item.available && item.id));
+  await page.getByLabel('Versão dos downloads').selectOption('1');
+  assert.equal((await downloadJson('Exportar matriz curricular')).schemaVersion, 1);
+  const review = async technologies => {
+    doc.course.technologies = technologies;
+    await file.setInputFiles({name:'v2.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});
+    await page.getByRole('button',{name:'Validar e gerar prévia'}).click();
+    await page.getByRole('region',{name:'Prévia da importação'}).waitFor();
+  };
+  await review(['inexistente']);
+  await page.getByRole('alert').filter({hasText:'tecnologia desconhecida'}).waitFor();
+  assert.equal(await confirm.count(), 0);
+  await review(['html','css']);
+  await page.getByText('Adicionar · css, html').waitFor();
+  await page.getByLabel('Revisei e autorizo as operações exibidas.').check();
+  await confirm.click();
+  await page.getByRole('region',{name:'Resultado da importação'}).waitFor();
+  await page.getByLabel('Modo de importação').selectOption('update');
+  await review(['css']);
+  await page.getByLabel('Revisei e autorizo as operações exibidas.').check();
+  assert.ok(await confirm.isDisabled());
+  await page.getByLabel('Confirmo a remoção dos vínculos listados.').check();
+  await confirm.click();
+  await page.getByRole('region',{name:'Resultado da importação'}).waitFor();
+  await page.getByLabel('Versão dos downloads').selectOption('2');
+  assert.deepEqual((await downloadJson('Exportar matriz curricular')).course.technologies,['css']);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   assert.deepEqual(app.pageErrors, []);
 });

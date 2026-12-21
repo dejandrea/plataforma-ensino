@@ -26,7 +26,7 @@ export async function createLearningBrowser(t, {teacher = false,officialXp = fal
   const requests = [];
   let lessonPipeline;
   if(lessonPackages){await (await import('./lesson-package-db.mjs')).prepareLessonPackages(database);lessonPipeline=(await import('./lesson-package-runtime.mjs')).lessonPackagePipeline(database,presentationPipeline);}
-  if(curriculumMatrix) await (await import('./curriculum-matrix-db.mjs')).prepareCurriculumMatrix(database);
+  if(curriculumMatrix) await (await import('./curriculum-matrix-db.mjs')).prepareCurriculumMatrix(database, {v2: curriculumMatrix === 'v2'});
   if (pedagogicalMeetings) {
     await db.exec(readSql(learningMigration('_pedagogical_meetings.sql')));
     await db.exec('alter table public.scheduled_lessons add column if not exists completed_at timestamptz, add column if not exists completed_by uuid, add column if not exists calendar_provider text, add column if not exists created_by uuid');
@@ -71,6 +71,9 @@ export async function createLearningBrowser(t, {teacher = false,officialXp = fal
     individual_release_state:['p_student','p_course'],
     save_individual_release:['p_student','p_course','p_mode','p_submodules','p_blocked_modules','p_token','p_confirm_reduction'],
     my_individual_roadmap:[],
+    export_technology_catalog:[], export_curriculum_matrix_v2:['p_course'],
+    preview_curriculum_matrix_v2:['p_mode','p_course','p_document'],
+    confirm_curriculum_matrix_v2:['p_mode','p_course','p_document','p_token','p_confirmed','p_confirm_removals'],
     export_curriculum_matrix:['p_course'],
     preview_curriculum_matrix:['p_mode','p_course','p_document'],
     confirm_curriculum_matrix:['p_mode','p_course','p_document','p_token','p_confirmed'],

@@ -153,7 +153,10 @@ test('curriculum matrix contract and transactional RPCs', {timeout: 180000}, asy
       from student_progress p join lessons l on l.id=p.lesson_id
       join submodules s on s.id=l.submodule_id join modules m on m.id=s.module_id limit 1`);
     const protectedLesson = before.lesson_id;
-    const protectedBefore = await row('select * from lesson_activities where lesson_id=$1 limit 1', [protectedLesson]);
+    const activities = async () => (await d.query(
+      'select * from lesson_activities where lesson_id=$1 order by id', [protectedLesson])).rows;
+    const protectedBefore = await activities();
+    assert.ok(protectedBefore.length > 0);
     const doc = await exportCourse(before.course_id);
     const target = doc.course.modules.find(item => item.id === before.module_id).submodules
       .find(item => item.id === before.submodule_id).lessons.find(item => item.id === protectedLesson);
@@ -162,9 +165,9 @@ test('curriculum matrix contract and transactional RPCs', {timeout: 180000}, asy
     assert.match(blocked.conflicts.join(' '), /histórico/);
     await assert.rejects(confirm('update', before.course_id, doc, blocked.token), /conflitos/);
     assert.equal((await row('select title from lessons where id=$1', [protectedLesson])).title, before.title);
-    assert.equal((await row('select completed_at from student_progress where student_id=$1 and lesson_id=$2',
-      [before.student_id, protectedLesson])).completed_at?.getTime(), before.completed_at?.getTime());
-    assert.deepEqual(await row('select * from lesson_activities where lesson_id=$1 limit 1', [protectedLesson]), protectedBefore);
+    assert.deepEqual((await row('select completed_at from student_progress where student_id=$1 and lesson_id=$2',
+      [before.student_id, protectedLesson])).completed_at, before.completed_at);
+    assert.deepEqual(await activities(), protectedBefore);
   });
 
   await t.test('complement 1 module, 8 submodules and 32 synthetic lesson placeholders', async () => {

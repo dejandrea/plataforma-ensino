@@ -1,6 +1,6 @@
 import {learningMigration, readSql} from './learning-test-db.mjs';
 
-export async function prepareCurriculumMatrix(d) {
+export async function prepareCurriculumMatrix(d, {v2 = false} = {}) {
   await d.login('admin', 'postgres');
   // The minimal historical fixture omits these established catalog columns/defaults.
   await d.db.exec(`
@@ -15,4 +15,5 @@ export async function prepareCurriculumMatrix(d) {
   `);
   await d.db.exec(readSql(learningMigration('_restrict_evaluations_to_active_curriculum.sql')));
   await d.db.exec(readSql(learningMigration('_curriculum_matrix.sql')));
+  if (v2) await d.db.exec(readSql(learningMigration('_curriculum_matrix_v2.sql')));
 }
