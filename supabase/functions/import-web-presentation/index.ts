@@ -18,12 +18,12 @@ export async function handleImport(req:Request){
   const userClient=createUserClient(req);
   const {data:{user},error:authError}=await userClient.auth.getUser();
   if(authError||!user)return json({error:'Entre com uma conta administrativa.'},401);
-  const admin=createAdminClient();
-  const {data:profile,error:profileError}=await admin.from('profiles').select('role,is_active').eq('id',user.id).single();
-  if(profileError||profile?.role!=='admin'||!profile.is_active)return json({error:'Apenas administradores ativos podem importar apresentações.'},403);
+  const {data:profile,error:profileError}=await userClient.from('profiles').select('role,is_active').eq('id',user.id).single();
+  if(profileError||profile?.role!=='admin'||profile.is_active!==true)return json({error:'Apenas administradores ativos podem importar apresentações.'},403);
   const lessonId=req.headers.get('x-lesson-id')??'';
   const supplied=req.headers.get('x-presentation-id');
   if(!uuid.test(lessonId)||(supplied&&!uuid.test(supplied)))return json({error:'Identificação de aula ou apresentação inválida.'},400);
+  const admin=createAdminClient();
   const presentationId=supplied??crypto.randomUUID();
   const versionId=crypto.randomUUID();
   try{

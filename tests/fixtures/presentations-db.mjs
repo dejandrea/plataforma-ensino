@@ -51,7 +51,14 @@ export function localImportPipeline(d){
   }};
   const dependencies={
     createAdminClient:()=>admin,
-    createUserClient:req=>({auth:{getUser:async()=>{
+    createUserClient:req=>({from:table=>{
+      if(table!=='profiles')throw Error('Only own profile lookup is expected');
+      const who=req.headers.get('authorization')?.replace('Bearer ','');
+      return {select(){return this},eq(key,value){
+        if(key!=='id'||value!==fixtureUsers[who])throw Error('Incorrect profile');
+        return admin.from(table).select().eq(key,value);
+      }};
+    },auth:{getUser:async()=>{
       const identity=req.headers.get('authorization')?.replace('Bearer ','');
       return {data:{user:fixtureUsers[identity]?{id:fixtureUsers[identity]}:null},error:fixtureUsers[identity]?null:{message:'invalid token'}};
     }}}),

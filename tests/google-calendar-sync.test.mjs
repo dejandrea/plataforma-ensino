@@ -100,6 +100,9 @@ test('sync skips past lessons without a student and preserves a previously confi
   assert.equal(imported.some(row => row.calendar_event_id === 'unconfirmed'), false);
   const confirmed = imported.find(row => row.calendar_event_id === 'confirmed');
   assert.equal(confirmed.student_id, 'student');
-  assert.equal(confirmed.status, 'completed');
+  // Calendar attendance alone cannot grant pedagogical completion.
+  assert.equal(confirmed.status, 'scheduled');
+  assert.equal(confirmed.completed_by, undefined);
+  assert.equal(confirmed.completed_at, undefined);
   assert.equal(imported.find(row => row.calendar_event_id === 'future-unconfirmed').status, 'available');
 });

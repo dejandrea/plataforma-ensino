@@ -24,7 +24,7 @@ export async function handleUpdateLessonMeet(req: Request) {
       const {accessToken} = await ensureFreshGoogleAccessToken({adminClient, teacherId: lesson.teacher_id});
       await replaceGoogleEventMeet({accessToken, calendarId: lesson.calendar_calendar_id, eventId: lesson.calendar_event_id, meetLink, confirmed: true});
     }
-    let update = adminClient.from('scheduled_lessons').update({meet_link: meetLink}).eq('id', lesson.id).eq('status', 'scheduled');
+    let update = adminClient.from('scheduled_lessons').update({meet_link: meetLink}).eq('id', lesson.id).eq('teacher_id', lesson.teacher_id).eq('status', 'scheduled');
     update = lesson.meet_link ? update.eq('meet_link', lesson.meet_link) : update.is('meet_link', null);
     const {data: saved, error: saveError} = await update.select('id').maybeSingle();
     if (saveError || !saved) throw new Error('Não foi possível confirmar a gravação local. Atualize/sincronize a agenda antes de tentar novamente.');

@@ -13,6 +13,7 @@ serve(async (req) => {
     return new Response("ok", { status: 200, headers: corsHeaders });
   }
 
+  let ownSyncStarted = false;
   try {
     const { adminClient, user, profile } = await getAuthenticatedProfile(req);
     const body = await req.json().catch(() => ({}));
@@ -76,6 +77,7 @@ serve(async (req) => {
       throw new Error("Selecione pelo menos uma agenda do Google para sincronizar.");
     }
 
+    ownSyncStarted = teacherId === user.id && (profile.role === "professor" || profile.role === "admin");
     const tokenInfo = await ensureFreshGoogleAccessToken({
       adminClient,
       teacherId,
@@ -296,24 +298,25 @@ serve(async (req) => {
       },
     );
   } catch (error) {
-    try {
-      const { adminClient, user } = await getAuthenticatedProfile(req);
-      await adminClient
-        .from("teacher_calendar_settings")
-        .update({
-          connection_status: "error",
-          last_sync_error:
-            error instanceof Error ? error.message : "Erro desconhecido.",
-          updated_at: new Date().toISOString(),
-        })
-        .eq("teacher_id", user.id);
-    } catch {
-      // noop
+    // Only record failures for an authorized sync of the caller's own calendar.
+    if (ownSyncStarted) {
+      try {
+        const { adminClient, user, profile } = await getAuthenticatedProfile(req);
+        if (profile.role === "professor" || profile.role === "admin") {
+          await adminClient.from("teacher_calendar_settings").update({
+            connection_status: "error",
+            last_sync_error: "Falha na sincronização da agenda.",
+            updated_at: new Date().toISOString(),
+          }).eq("teacher_id", user.id);
+        }
+      } catch {
+        // Do not write after session loss.
+      }
     }
 
     return new Response(
       JSON.stringify({
-        error: error instanceof Error ? error.message : "Erro desconhecido.",
+        error: "Não foi possível sincronizar a agenda.",
       }),
       {
         status: 400,

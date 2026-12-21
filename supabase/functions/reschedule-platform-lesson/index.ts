@@ -170,6 +170,7 @@ serve(async (req) => {
         await adminClient
           .from("scheduled_lessons")
           .select("*")
+          .eq("teacher_id", lesson.teacher_id)
           .eq("recurrence_group_id", lesson.recurrence_group_id)
           .gte("recurrence_index", lesson.recurrence_index)
           .eq("status", "scheduled")
@@ -393,6 +394,7 @@ serve(async (req) => {
           updated_at: new Date().toISOString(),
         })
         .eq("id", target.lesson.id)
+        .eq("teacher_id", lesson.teacher_id)
         .select("*")
         .maybeSingle();
 

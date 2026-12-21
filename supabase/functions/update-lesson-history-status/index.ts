@@ -35,7 +35,7 @@ serve(async (req) => {
       completed_by: status === "completed" ? user.id : null,
       cancelled_at: status === "cancelled" ? timestamp : null,
       updated_at: timestamp,
-    }).eq("id", lesson.id).eq("status", lesson.status).select("*").single();
+    }).eq("id", lesson.id).eq("teacher_id", lesson.teacher_id).eq("status", lesson.status).select("*").single();
     if (error) throw new Error("Não foi possível atualizar a aula. Atualize a página e tente novamente.");
     return Response.json({ lesson: data }, { headers: corsHeaders });
   } catch (error) {

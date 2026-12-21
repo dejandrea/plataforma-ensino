@@ -45,7 +45,6 @@ export const createAdminClient = () =>
 
 export const getAuthenticatedProfile = async (req: Request) => {
   const userClient = createUserClient(req);
-  const adminClient = createAdminClient();
 
   const {
     data: { user },
@@ -56,18 +55,19 @@ export const getAuthenticatedProfile = async (req: Request) => {
     throw new Error("Usuario nao autenticado.");
   }
 
-  const { data: profile, error: profileError } = await adminClient
+  // Keep the caller JWT for RLS and the PostgREST session check.
+  const { data: profile, error: profileError } = await userClient
     .from("profiles")
-    .select("id, role, full_name")
+    .select("id, role, full_name, is_active")
     .eq("id", user.id)
     .single();
 
-  if (profileError || !profile) {
+  if (profileError || profile?.is_active !== true) {
     throw new Error("Perfil nao encontrado.");
   }
 
   return {
-    adminClient,
+    adminClient: createAdminClient(),
     user,
     profile,
   };

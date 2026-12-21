@@ -13,9 +13,10 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 export async function handleLessonPackage(req:Request){
  if(req.method==='OPTIONS')return new Response('ok',{headers:cors});if(req.method!=='POST')return json({error:'Método não permitido.'},405);
  const client=createUserClient(req);const {data:{user},error:authError}=await client.auth.getUser();if(authError||!user)return json({error:'Entre como administrador.'},401);
- const admin=createAdminClient();const {data:profile}=await admin.from('profiles').select('role,is_active').eq('id',user.id).single();
- if(profile?.role!=='admin'||!profile.is_active)return json({error:'Administrador ativo obrigatório.'},403);
+ const {data:profile,error:profileError}=await client.from('profiles').select('role,is_active').eq('id',user.id).single();
+ if(profileError||profile?.role!=='admin'||profile.is_active!==true)return json({error:'Administrador ativo obrigatório.'},403);
  const lessonId=req.headers.get('x-lesson-id')??'';if(!uuid.test(lessonId)||req.headers.get('x-confirmed')!=='true')return json({error:'Selecione a aula e confirme salvar o rascunho.'},400);
+ const admin=createAdminClient();
  let operationId:string|null=null;
  try{
   const {data:state,error:stateError}=await client.rpc('lesson_package_state',{p_lesson_id:lessonId});if(stateError||!state?.kit)throw new Error('Exporte primeiro o kit para esta aula.');

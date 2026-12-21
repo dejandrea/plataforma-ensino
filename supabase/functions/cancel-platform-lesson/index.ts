@@ -90,7 +90,8 @@ serve(async (req) => {
       const { data: recurringLessons, error: recurringLessonsError } = await adminClient
         .from("scheduled_lessons")
         .select("*")
-        .eq("recurrence_group_id", lesson.recurrence_group_id)
+        .eq("teacher_id", lesson.teacher_id)
+          .eq("recurrence_group_id", lesson.recurrence_group_id)
         .gte("recurrence_index", lesson.recurrence_index)
         .order("recurrence_index", { ascending: true });
 
@@ -154,6 +155,7 @@ serve(async (req) => {
         cancelled_at: cancellationTimestamp,
         updated_at: cancellationTimestamp,
       })
+      .eq("teacher_id", lesson.teacher_id)
       .in("id", lessonIds)
       .select("*");
 
