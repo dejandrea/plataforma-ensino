@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 2,
+  "course": {
+    "title": "Laboratório de algoritmos",
+    "description": "Pratique a decomposição de problemas.",
+    "totalHours": 2,
+    "modules": [
+      {
+        "title": "Instruções",
+        "description": "Organize instruções em uma sequência.",
+        "orderIndex": 1,
+        "submodules": [
+          {
+            "title": "Sequências",
+            "description": "Compare sequências de instruções.",
+            "orderIndex": 1,
+            "lessons": [
+              {
+                "title": "Do problema à sequência",
+                "description": "Escreva instruções para uma tarefa cotidiana.",
+                "objectives": [
+                  "Decompor uma tarefa em passos ordenados."
+                ],
+                "durationMinutes": 30,
+                "orderIndex": 1
+              },
+              {
+                "title": "Revisão em dupla",
+                "description": "Revisão com controle de versão.",
+                "objectives": [
+                  "Comparar duas soluções e registrar as mudanças."
+                ],
+                "durationMinutes": 30,
+                "orderIndex": 2,
+                "technologies": [
+                  "git",
+                  "python"
+                ]
+              },
+              {
+                "title": "Roda de conversa",
+                "orderIndex": 3,
+                "durationMinutes": 60,
+                "technologies": []
+              }
+            ],
+            "technologies": [
+              "python"
+            ]
+          }
+        ]
+      }
+    ],
+    "technologies": [
+      "python",
+      "git"
+    ]
+  }
+}
