@@ -20,11 +20,11 @@ export const ProtectedRoute = ({ children, allowedRole }: { children: any, allow
 
     const { data: profile } = await supabase
       .from('profiles')
-      .select('role')
+      .select('role,is_active')
       .eq('id', user.id)
       .single();
 
-    setIsAllowed(profile?.role === allowedRole);
+    setIsAllowed(profile?.is_active === true && profile.role === allowedRole);
     setLoading(false);
   }
 

@@ -169,7 +169,7 @@ export const ProfilePage = () => {
     setPrimaryEmail(user.email || "");
 
     const { data, error } = await supabase
-      .from("profiles")
+      .rpc("visible_profile_details")
       .select(
         "full_name, nickname, role, avatar_url, avatar_mode, avatar_preset, secondary_email, address, zip_code, state, city, country, github_url, linkedin_url, instagram_url, whatsapp, phone",
       )

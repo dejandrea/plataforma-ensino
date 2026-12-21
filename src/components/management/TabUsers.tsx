@@ -447,7 +447,7 @@ export const TabUsers = () => {
     ] = await Promise.all([
       supabase.rpc("list_access_invites"),
       supabase
-        .from("profiles")
+        .rpc("visible_profile_details")
         .select(
           "id, full_name, last_name, nickname, birth_date, role, hourly_rate, pricing_mode, pricing_session_track, pricing_package_id, student_service_scope, commercial_assignments, invited_at, is_active",
         ),
@@ -462,7 +462,7 @@ export const TabUsers = () => {
       return;
     }
 
-    const normalizedUsers = normalizeFallbackUsers(inviteData || [], profileData || []);
+    const normalizedUsers = normalizeFallbackUsers(inviteData || [], Array.isArray(profileData) ? profileData : []);
     const mergedUsers = await mergeCommercialSettings(normalizedUsers);
     setUsers(mergedUsers);
   };

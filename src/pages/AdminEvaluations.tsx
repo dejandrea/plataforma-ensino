@@ -28,7 +28,7 @@ export const AdminEvaluations = () => {
     const fetchData = async () => {
       const { data: studentData, error: studentError } = await supabase
         .from("profiles")
-        .select("*")
+        .select("id,full_name,student_service_scope")
         .eq("role", "student");
 
       if (studentError) {

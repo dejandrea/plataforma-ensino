@@ -73,7 +73,7 @@ export const StudentHistory = () => {
       { data: evaluationData, error },
       { data: completedLessonData, error: completedLessonsError },
     ] = await Promise.all([
-      supabase.from("profiles").select("*").eq("id", studentId).single(),
+      supabase.rpc("student_report_profiles").select("id,full_name,hourly_rate").eq("id", studentId).single(),
       supabase
         .from("module_evaluations")
         .select(

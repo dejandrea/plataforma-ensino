@@ -230,27 +230,7 @@ export const TeacherReports = ({ financialOnly = false }: { financialOnly?: bool
       { data: linkedTeachers },
     ] = await Promise.all([
       currentRole === "admin" ? baseLessonsQuery : baseLessonsQuery.eq("teacher_id", user.id),
-      currentRole === "admin"
-        ? supabase
-            .from("profiles")
-            .select("id, full_name, hourly_rate, avatar_url, avatar_mode, avatar_preset")
-            .eq("role", "student")
-            .order("full_name")
-        : supabase
-            .from("teacher_student_relations")
-            .select(
-              `
-                student:profiles!student_id (
-                  id,
-                  full_name,
-                  hourly_rate,
-                  avatar_url,
-                  avatar_mode,
-                  avatar_preset
-                )
-              `,
-            )
-            .eq("teacher_id", user.id),
+      supabase.rpc("student_report_profiles").order("full_name"),
       currentRole === "admin"
         ? supabase
             .from("profiles")

@@ -24,7 +24,7 @@ export const StudentAchievements = () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
         const [profile, history, levelResult] = await Promise.all([
-          supabase.from("profiles").select("xp_points").eq("id", user.id).single(),
+          supabase.rpc("visible_profile_details").select("xp_points").eq("id", user.id).single(),
           supabase.from("student_xp_events").select("event_type,source_id,title,points,earned_at")
             .eq("student_id", user.id).eq("active", true).neq("event_type", "evaluation_star")
             .order("earned_at", { ascending: false }).limit(20),
