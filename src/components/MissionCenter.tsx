@@ -4,7 +4,7 @@ import { supabase } from "../lib/supabaseClient";
 
 import {IconPicker} from "./IconPicker";
 
-type Technology = { id: string; name: string };
+type Technology = { id: string; name: string; mastery_enabled?: boolean };
 type Badge = { code: string; title: string; is_custom: boolean };
 type Mission = { id: string; title: string; description: string; category: string; xp: number; technology_ids: string[]; achievement_codes: string[]; is_final_project: boolean; is_active: boolean;icon:string };
 const categories: Record<string, string> = { practice: "Prática", debugging: "Depuração", logic: "Lógica", project: "Projeto" };
@@ -35,7 +35,7 @@ export const MissionCenter = ({ admin = false, catalogVersion = 0 }: { admin?: b
         if (!user) return;
         const [catalog, tech, badgeResult, history] = await Promise.all([
           supabase.from("missions").select("*").order("title"),
-          supabase.from("technologies").select("id,name").order("name"),
+          supabase.from("technologies").select("*").order("name"),
           supabase.from("achievement_definitions").select("code,title,is_custom").order("title"),
           admin ? Promise.resolve({ data: [], error: null }) : supabase.from("mission_submissions").select("mission_id").eq("student_id", user.id).eq("status", "approved"),
         ]);
@@ -51,6 +51,9 @@ export const MissionCenter = ({ admin = false, catalogVersion = 0 }: { admin?: b
   const saveMission = async (event: FormEvent) => {
     event.preventDefault();
     if (busy||uploading) return;
+    if (draft.technology_ids.some(id => technologies.find(t => t.id === id)?.mastery_enabled === false)) {
+      setMessage("Remova as tecnologias sem maestria da distribuição de XP."); return;
+    }
     if (!draft.technology_ids.length || !Number.isInteger(draft.xp) || draft.xp < 0 || draft.xp > 10000) { setMessage("Selecione uma tecnologia e informe XP inteiro entre 0 e 10.000."); return; }
     setBusy(true); setMessage("");
     const payload = { ...draft, title: draft.title.trim(), is_final_project: draft.category === "project" && draft.is_final_project };
@@ -81,7 +84,7 @@ export const MissionCenter = ({ admin = false, catalogVersion = 0 }: { admin?: b
             <label className="text-sm text-white/75">Categoria<select value={draft.category} onChange={e => setDraft({ ...draft, category: e.target.value, is_final_project: false })} className={inputClass}>{Object.entries(categories).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label>
             <label className="text-sm text-white/75">XP da missão<input type="number" min={0} max={10000} step={1} required value={Number.isNaN(draft.xp) ? "" : draft.xp} onChange={e => setDraft({ ...draft, xp: e.target.valueAsNumber })} className={inputClass} /></label>
           </div>
-          <fieldset><legend className="text-sm font-semibold text-white">Tecnologias envolvidas</legend><div className="mt-3 flex flex-wrap gap-4">{technologies.map(tech => <label key={tech.id} className="flex items-center gap-2 text-sm text-white/75"><input type="checkbox" checked={draft.technology_ids.includes(tech.id)} onChange={e => setDraft({ ...draft, technology_ids: e.target.checked ? [...draft.technology_ids, tech.id] : draft.technology_ids.filter(id => id !== tech.id) })} />{tech.name}</label>)}</div><p className="mt-2 text-xs text-white/50">O XP será dividido igualmente entre as tecnologias selecionadas.</p></fieldset>
+          <fieldset><legend className="text-sm font-semibold text-white">Tecnologias envolvidas</legend><div className="mt-3 flex flex-wrap gap-4">{technologies.filter(t => t.mastery_enabled !== false || draft.technology_ids.includes(t.id)).map(tech => <label key={tech.id} className="flex items-center gap-2 text-sm text-white/75"><input type="checkbox" disabled={tech.mastery_enabled === false && !draft.technology_ids.includes(tech.id)} checked={draft.technology_ids.includes(tech.id)} onChange={e => setDraft({ ...draft, technology_ids: e.target.checked ? [...draft.technology_ids, tech.id] : draft.technology_ids.filter(id => id !== tech.id) })} />{tech.name}{tech.mastery_enabled === false && " (sem maestria · remova)"}</label>)}</div><p className="mt-2 text-xs text-white/50">O XP será dividido igualmente entre as tecnologias selecionadas com maestria habilitada.</p></fieldset>
           <fieldset><legend className="text-sm font-semibold text-white">Conquistas ao concluir</legend><div className="mt-3 flex flex-wrap gap-4">{badges.filter(badge => badge.is_custom).map(badge => <label key={badge.code} className="flex items-center gap-2 text-sm text-white/75"><input type="checkbox" checked={draft.achievement_codes.includes(badge.code)} onChange={e => setDraft({ ...draft, achievement_codes: e.target.checked ? [...draft.achievement_codes, badge.code] : draft.achievement_codes.filter(code => code !== badge.code) })} />{badge.title}</label>)}</div><p className="mt-2 text-xs text-white/50">As medalhas oficiais são mantidas na área Conquistas. As conquistas de comportamento são calculadas automaticamente.</p></fieldset>
           {draft.category === "project" && <label className="flex items-center gap-2 text-sm text-white/75"><input type="checkbox" checked={draft.is_final_project} onChange={e => setDraft({ ...draft, is_final_project: e.target.checked })} />Projeto final: conta para a medalha de Ouro nas tecnologias selecionadas</label>}
           <label className="flex items-center gap-2 text-sm text-white/75"><input type="checkbox" checked={draft.is_active} onChange={e => setDraft({ ...draft, is_active: e.target.checked })} />Missão disponível para os alunos</label>
